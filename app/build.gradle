@@ -1,0 +1,44 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
+
+def local = new Properties()
+if (rootProject.file('local.properties').exists()) rootProject.file('local.properties').withInputStream { local.load(it) }
+
+android {
+    namespace 'np.dhukuti'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'np.dhukuti'
+        minSdk 31
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        // Personal, so it stays out of the repo: rupees that must remain in the Siddhartha account.
+        buildConfigField 'long', 'KEEP_SIDDHARTHA', "${local.getProperty('keep.siddhartha', '0')}L"
+    }
+    buildTypes {
+        debug { applicationIdSuffix '.demo' }   // sample data for checking the screens; the real app is the release build
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig signingConfigs.debug   // sideloaded onto one phone, never published
+        }
+    }
+    buildFeatures { compose true; buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+}
+
+dependencies {
+    implementation platform('androidx.compose:compose-bom:2025.05.01')
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.activity:activity-compose:1.10.1'
+    testImplementation 'junit:junit:4.13.2'
+}
