@@ -23,7 +23,7 @@ private val MONEY = Regex("""-?[\d,]+(\.\d{1,2})?""")
 private val TIME = Regex("""(\d{1,2}):(\d{2}) ([AP]M)""")
 private val DAY = Regex("""(?:MON|TUE|WED|THU|FRI|SAT|SUN), (?:(\d{1,2}) ([A-Z]{3})|([A-Z]{3}) (\d{1,2}))""", RegexOption.IGNORE_CASE)
 private val STAMP = Regex("""(\d{4}-\d{2}-\d{2}) (\d{1,2}):(\d{2}):\d{2} [AP]M""")
-private val GDAY = Regex("""([A-Z][a-z]{2}), (\d{4}) [A-Z][a-z]+day""")
+private val GSTAMP = Regex("""(\d{1,2}:\d{2} [AP]M) \| (\d{1,2}) ([A-Z][a-z]{2}) (\d{4})""")
 
 fun paisa(s: String): Long? = s.replace(",", "").trim().toBigDecimalOrNull()?.abs()?.movePointRight(2)?.toLong()
 private fun month(s: String) = (1..12).firstOrNull { java.time.Month.of(it).getDisplayName(TextStyle.SHORT, Locale.US).take(3).equals(s, true) }
@@ -64,7 +64,7 @@ fun parseScreen(acct: String, lines: List<String>, today: LocalDate, known: (Ent
         (acct == SID || acct == NABIL) && has("Payment History") -> Page(lines.mapNotNull { history(acct, it) })
         (acct == SID || acct == NABIL) && has("Full Statement") -> statement(acct, lines, today, known)
         acct == ESEWA && has("Statement") -> esewa(lines, today, known)
-        acct == GIME && has("All Transactions") -> gime(lines, known)
+        acct == GIME && has("View Statement") && !has("Available Balance") -> gime(lines)   // its home page has a View Statement button
         else -> null
     }
 }
@@ -128,29 +128,17 @@ private fun esewa(lines: List<String>, today: LocalDate, known: (Entry) -> Local
     return Page(out.rows, undated = out.undated)
 }
 
-private fun gime(lines: List<String>, known: (Entry) -> LocalDate?): Page {
-    val out = Dated(known); val names = mutableListOf<String>(); var amt: String? = null; var time: Int? = null
-    fun reset() { names.clear(); amt = null; time = null }
-    lines.forEachIndexed { i, raw ->
-        val s = raw.trim(); val g = GDAY.matchEntire(s)
-        when {
-            g != null -> { lines.getOrNull(i - 1)?.trim()?.toIntOrNull()?.let { d -> date(g.groupValues[2].toInt(), month(g.groupValues[1]), d) }?.let(out::heading); reset() }
-            s.toIntOrNull() in 1..31 && lines.getOrNull(i + 1)?.let { GDAY.matches(it.trim()) } == true -> {}
-            // A row cut by the screen edge has no name, so its leftovers are dropped.
-            Regex("""[+-]?[\d,]+\.\d{2}""").matches(s) -> if (names.isNotEmpty()) amt = s
-            minute(s) != null -> if (names.isNotEmpty()) time = minute(s)
-            else -> { if (amt != null || time != null) reset(); names += s }
-        }
-        val a = amt; val t = time
-        if (a != null && t != null) {
-            // The screen's own labels can sit above a cut-off first row; the last two texts are the type and the party.
-            val n = names.takeLast(2); val name = if (n.last().contains("##") && n.first().startsWith("Ecom")) n.first() else n.last()
-            out.add(Entry(GIME, LocalDate.MIN, t, tidy(name), n.joinToString(", "), paisa(a.trimStart('+'))!!, if (a.startsWith("-")) -1 else 1))
-            reset()
-        }
-    }
-    out.flush()
-    return Page(out.rows, undated = out.undated)
+/** Global IME's View Statement: name, amount, day and time, balance. A row cut by the screen edge is left for the next read. */
+private fun gime(lines: List<String>): Page {
+    val l = lines.map { it.trim() }
+    return Page(l.mapIndexedNotNull { i, s ->
+        val (time, d, m, y) = GSTAMP.matchEntire(s)?.destructured ?: return@mapIndexedNotNull null
+        val amt = l.getOrNull(i - 1)?.takeIf(Regex("""[+-][\d,]+\.\d{2}""")::matches) ?: return@mapIndexedNotNull null
+        val bal = l.getOrNull(i + 1)?.takeIf(Regex("""[\d,]+\.\d{2}""")::matches)?.let(::paisa) ?: return@mapIndexedNotNull null
+        val raw = l.getOrNull(i - 2) ?: return@mapIndexedNotNull null
+        val name = if ("ECOMTOPUP" in raw) "Ecom Top Up" else tidy(raw.split(":").filter { p -> p.any(Char::isLetter) }.joinToString(" ")).ifBlank { raw }
+        Entry(GIME, date(y.toInt(), month(m), d.toInt()) ?: return@mapIndexedNotNull null, minute(time)!!, name, raw, paisa(amt)!!, if (amt.startsWith("-")) -1 else 1, bal)
+    })
 }
 
 /** Null when the text is not about a payment. dir 0 means it names an amount but not which way it went. */

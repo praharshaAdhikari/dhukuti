@@ -445,7 +445,7 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
         ListCard {
             APPS.forEach { (pkg, a) ->
                 val at = Store.lastRead(a); val gaps = Store.ledger.gaps(a); val ok = at != null && gaps == 0
-                val how = when (a) { ESEWA -> "Open Statement and scroll down"; GIME -> "Open All Transactions and scroll down"; else -> "Open Full Statement, then 7 Days, and scroll down" }
+                val how = when (a) { ESEWA -> "Open Statement and scroll down"; GIME -> "Open View Statement and scroll down"; else -> "Open Full Statement, then 7 Days, and scroll down" }
                 val sub = when {
                     at == null -> how
                     gaps > 0 -> "Some payments were skipped. Scroll through it again, slowly"

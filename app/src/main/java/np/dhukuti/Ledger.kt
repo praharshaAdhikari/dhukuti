@@ -61,8 +61,8 @@ class Ledger(rows: Collection<Txn> = emptyList(), val rules: MutableMap<String, 
         val same = rows.values.filter { it.acct == e.acct && it.date == e.date && it.paisa == e.paisa && (it.dir == e.dir || it.dir == 0 || e.dir == 0) }
         if (e.balance != null) same.firstOrNull { it.balance == e.balance }?.let { return it }
         val open = same.filter { it.balance == null || e.balance == null }
-        // shortcut: two payments of the same amount in the same minute count as one until the statement's balances split them
-        // (Global IME shows no balance). Add a per-screen count if that ever happens.
+        // shortcut: two payments of the same amount in the same minute count as one until the statement's balances split them.
+        // Add a per-screen count if that ever happens.
         open.firstOrNull { it.minute >= 0 && it.minute == e.minute }?.let { return it }
         if (e.notif || open.any { it.notif }) open.firstOrNull { (e.notif || it.notif) && it.minute >= 0 && e.minute >= 0 && abs(it.minute - e.minute) <= 5 }?.let { return it }
         // The statement has the balance but no time; the payment history has the time but no balance.

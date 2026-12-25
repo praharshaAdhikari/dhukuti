@@ -19,8 +19,8 @@ class LedgerTest {
         "Money transferred from NABIL BANK LTD.", "50.00", "04:47 PM", "BALANCE", "163.40", "WED, DEC 23",
         "Bank transfer charges", "10.00", "09:56 PM", "BALANCE", "113.40", "Money transferred to GLOBAL IME BANK LTD.", "850.00", "09:56 PM", "BALANCE", "123.40",
         "Some shop", "5.00", "08:00 PM", "BALANCE", "973.40", "Older shop", "2.00", "07:00 PM", "BALANCE", "978.40")
-    private val gime = listOf("Back", "All Transactions", "Global Normal Savings (NPR)", "Date", "Money Movement", "23", "Dec, 2026 Wednesday",
-        "Ecom Top Up", "Some Person##1234", "-500.25", "09:56 PM", "17", "Dec, 2026 Thursday", "Registration Charge", "12:05 PM", "-350.00", "All Filters")
+    private val gime = listOf("Back", "View Statement", "Statement Download", "Accounts", "This Month", "All", "MOS::ECOMTOPUP", "-500.25", "09:56 PM | 23 Dec 2026", "349.75",
+        "WD:1700000000000:GLBBNPKA", "+850.00", "09:56 PM | 23 Dec 2026", "850.00", "Registration Charge", "-350.00", "12:05 PM | 17 Dec 2026", "0.00", "All Filters")
 
     private fun Ledger.read(acct: String, lines: List<String>) = add(parseScreen(acct, lines, today) { e -> rows.values.firstOrNull { it.balance == e.balance && it.paisa == e.paisa }?.date }!!)
 
@@ -57,11 +57,15 @@ class LedgerTest {
     }
 
     @Test fun globalImeRowsAndCutOffRows() {
-        val l = Ledger(); l.read(GIME, gime)
-        val (a, b) = l.rows.values.toList()
-        assertEquals("Ecom Top Up", a.name); assertEquals(-50025L, a.signed); assertEquals(21 * 60 + 56, a.minute); assertEquals(LocalDate.of(2026, 12, 23), a.date)
-        assertEquals("Registration Charge", b.name); assertEquals(LocalDate.of(2026, 12, 17), b.date); assertEquals("Other", b.cat)
-        assertEquals(0, parseScreen(GIME, listOf("All Transactions", "-9.00", "17", "Dec, 2026 Thursday", "Fee", "12:05 PM"), today) { null }!!.rows.size)
+        val l = Ledger(); l.add(Page(listOf(Entry(GIME, LocalDate.of(2026, 12, 23), 21 * 60 + 56, "Ecom Top Up", "", 50025, -1))))
+        l.read(ESEWA, esewa); assertEquals("the one saved before balances were read is not added again", 2, l.read(GIME, gime))
+        val (a, b, c) = l.rows.values.filter { it.acct == GIME }
+        assertEquals("Ecom Top Up", a.name); assertEquals(-50025L, a.signed); assertEquals(34975L, a.balance); assertEquals(21 * 60 + 56, a.minute)
+        assertEquals(85000L, b.signed); assertEquals("loaded from eSewa, so not income", "Transfer", b.cat)
+        assertEquals(LocalDate.of(2026, 12, 17), c.date); assertEquals("Other", c.cat)
+        assertEquals(34975L, l.balance(GIME)); assertEquals(0, l.gaps(GIME)); assertEquals(0, l.read(GIME, gime))
+        assertEquals("no amount", 0, parseScreen(GIME, listOf("View Statement", "12:05 PM | 17 Dec 2026", "0.00"), today) { null }!!.rows.size)
+        assertEquals("no balance yet", 0, parseScreen(GIME, gime.take(9) + "All Filters", today) { null }!!.rows.size)
     }
 
     @Test fun otherScreensAreIgnored() {
@@ -118,7 +122,7 @@ class LedgerTest {
     }
 
     @Test fun typedBalanceCountsOnlyLaterPayments() {
-        val l = Ledger(); l.read(GIME, gime); val at = Typed(200000, today, 1110)
+        val l = Ledger(); l.add(Page(listOf(Entry(GIME, today.minusDays(2), 1316, "Old", "", 50025, -1)))); val at = Typed(200000, today, 1110)
         assertNull(l.balance(GIME)); assertEquals("older payments are already in it", 200000L, l.balance(GIME, at))
         l.add(Page(listOf(Entry(GIME, today, 1100, "Before", "", 100, -1), Entry(GIME, today, 1200, "After", "", 30000, -1), Entry(GIME, today.plusDays(1), 5, "In", "", 1000, 1))))
         assertEquals(171000L, l.balance(GIME, at))
@@ -179,9 +183,10 @@ class LedgerTest {
         assertEquals("Statement", tap(SID, 7, none, b("Donate PM Relief Fund"), b("Statement"), b("My Accounts"), b("Send Money\nTab 4 of 5")))
         assertEquals("My Accounts", tap(NABIL, 7, none, b("My Accounts"), b("Load Wallet"), b("Send Money")))
         assertEquals("Statement", tap(NABIL, 7, none, Part("My Accounts", "", false), b("Statement"), b("Share Info")))
-        val home = arrayOf(b("Fund Transfer", "btn_transfer_fund"), b("View All", "img_more_services"), b("View All", "view_all_transaction"))
+        val home = arrayOf(b("Fund Transfer", "btn_transfer_fund"), b("View All", "img_more_services"), b("View All", "view_all_transaction"), b("View Statement", "view_statement"))
         assertEquals("Show amount", tap(GIME, 7, none, b("Show amount", "visibility_button"), *home))
-        assertEquals("view_all_transaction", nextTap(GIME, listOf(b("Hide amount", "visibility_button"), *home), 7, none)!!.first.id)
+        assertFalse("home names the statement too", isHistory(GIME, home.toList()))
+        assertEquals("view_statement", nextTap(GIME, listOf(b("Hide amount", "visibility_button"), *home), 7, none)!!.first.id)
         assertNull("a payment page is left alone", tap(SID, 7, none, b("Send Money"), b("Confirm"), b("Pay"), b("Next")))
         assertNull("a sign-in page is left alone", tap(NABIL, 7, none, b("Password"), b("Forgot Password/Pin?"), b("Scan & Pay")))
         assertNull("not a third time", tap(SID, 7, mapOf("Statement" to 2), b("Statement")))

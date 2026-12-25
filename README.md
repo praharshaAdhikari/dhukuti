@@ -90,7 +90,7 @@ The order is eSewa, Siddhartha, Nabil, Global IME. A bar at the top of the scree
 | eSewa | Statement |
 | Siddhartha | Statement, then a date range |
 | Nabil | Skip the opening notice, My Accounts, Statement, then a date range |
-| Global IME | Show amount (to read the balance), then All Transactions |
+| Global IME | Show amount (to read the balance), then View Statement |
 
 Nabil answers an early tap with an error page, so a button there must have been visible for a second before it is tapped.
 
@@ -167,7 +167,7 @@ Kotlin and Jetpack Compose, with SQLite for storage and no third-party libraries
 ## Limits
 
 - It depends on how the four apps look today. If one changes its pages, its reader may need an update.
-- Global IME's list shows no running balance, so skipped payments are harder to notice there.
+- Global IME's statement is read with whatever days it opens on. If that doesn't reach your last update, Dhukuti says some payments were skipped.
 - Two payments of the same amount in the same minute count as one until a statement balance tells them apart.
 - It has been used on one phone, a Xiaomi with Android 16.
 

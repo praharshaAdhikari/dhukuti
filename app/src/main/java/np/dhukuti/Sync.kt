@@ -39,9 +39,9 @@ private val STEPS = mapOf(
     ESEWA to listOf("#frameBiometric", "#statementIcon"),
     SID to listOf("Statement"),
     NABIL to listOf("Statement", "My Accounts"),
-    GIME to listOf("#btn_finger_print", "Show amount", "#view_all_transaction"),
+    GIME to listOf("#btn_finger_print", "Show amount", "#view_statement"),
 )
-private val HISTORY = mapOf(ESEWA to "Search Statement", SID to "Full Statement", NABIL to "Full Statement", GIME to "All Transactions")
+private val HISTORY = mapOf(ESEWA to "Search Statement", SID to "Full Statement", NABIL to "Full Statement", GIME to "#action_statement_download")
 private val RANGE = Regex("""(\d+) (Days?|Months?)""")
 const val RANGE_TAP = "range"
 /** Nabil sometimes opens with a full-page notice. Its Skip is pressed only while the notice's other button is there too. */
@@ -58,7 +58,7 @@ fun signInButton(parts: List<Part>) = parts.firstOrNull { it.tap && (it.named("L
 /** False while a statement is still loading. */
 fun loaded(p: Page?) = p != null && (p.rows.isNotEmpty() || p.extra.isNotEmpty())
 
-fun isHistory(acct: String, parts: List<Part>) = parts.any { it.text.trim() == HISTORY[acct] }
+fun isHistory(acct: String, parts: List<Part>) = HISTORY[acct]!!.let { h -> parts.any { it.named(h) } }
 
 /** What to tap next and the name to remember it by, or null to wait. Each thing is tapped twice at most. [days] is how far back the statement must reach. */
 fun nextTap(acct: String, parts: List<Part>, days: Int, used: Map<String, Int>): Pair<Part, String>? {
@@ -82,7 +82,7 @@ object Sync {
     val outcomes = mutableStateMapOf<String, Outcome>()
     var running by mutableStateOf(false); private set
     /** Counted by the reader while an update runs. */
-    var fresh = 0; var undated = false
+    var fresh = 0
 
     private const val SIGN_IN = 60_000L
     private val main = Handler(Looper.getMainLooper())
@@ -117,7 +117,7 @@ object Sync {
     private fun next() {
         if (++at >= queue.size) return end()
         val acct = queue[at]; val c = s ?: return
-        used.clear(); opened = false; backed = false; sent = 0; tries = 0; typed = false; backs = 0; away = 0; seen = 0; waiting = null; wasOff = false; cleared = false; fresh = 0; undated = false; reading = 0; last = 0; still = 0; tapped = 0
+        used.clear(); opened = false; backed = false; sent = 0; tries = 0; typed = false; backs = 0; away = 0; seen = 0; waiting = null; wasOff = false; cleared = false; fresh = 0; reading = 0; last = 0; still = 0; tapped = 0
         began = SystemClock.elapsedRealtime(); moved = began; target = Store.synced(acct) ?: Store.since
         if (acct in words) used["#btn_finger_print"] = 2
         // The keyboard pushes parts of the sign-in page out of reach, so it stays closed while a password is filled in.
@@ -246,8 +246,8 @@ object Sync {
     }
 
     private fun done(acct: String) {
-        // Global IME shows no running balance, so skipped rows can only be noticed while scrolling.
-        if (if (acct == GIME) undated else Store.ledger.gaps(acct) > 0) return finish(Outcome("Some payments were skipped. Tap to try again", false, fresh))
+        // shortcut: Global IME is read with whatever days it opens on, and anything older shows up here as skipped. Pick its days if that happens often.
+        if (Store.ledger.gaps(acct) > 0) return finish(Outcome("Some payments were skipped. Tap to try again", false, fresh))
         Store.setSynced(acct)
         finish(Outcome(if (fresh == 0) "Nothing new" else if (fresh == 1) "1 new payment" else "$fresh new payments", true, fresh))
     }

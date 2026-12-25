@@ -41,7 +41,6 @@ class ScreenReader : AccessibilityService() {
             val page = parseScreen(acct, lines, LocalDate.now()) { days[id(it)] } ?: return null
             page.rows.forEach { days[id(it)] = it.date }
             missed = page.undated > 0
-            if (missed) Sync.undated = true
             if (page.rows.isEmpty() && page.extra.isEmpty()) return page
             val n = Store.add(page); if (Sync.running) Sync.fresh += n else fresh += n
             Store.seen(acct, page.rows.minOfOrNull { it.date })
