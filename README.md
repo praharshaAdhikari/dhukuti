@@ -122,6 +122,17 @@ This mode is off by default and shows a warning first. **It puts your money at r
 - eSewa is never included, because its sign-in PIN also approves payments.
 - The password sheet can't be captured in a screenshot.
 
+## Try it
+
+Download [`dhukuti-friends.apk`](friends/dhukuti-friends.apk) and open it on a phone with Android 12 or later. This version signs in by fingerprint only and can't save passwords.
+
+- Dhukuti can read the screens of the four apps and tap inside them. It has no internet permission.
+- Android may ask you to allow restricted settings in Dhukuti's app info before screen reading can be turned on.
+- If Play Protect blocks it, leave Play Protect on and don't install it.
+- Screenshots of a problem can show your bank details. Hide them before sending.
+
+Then follow [First run](#first-run).
+
 ## Build and install
 
 Needs JDK 17 or newer, the Android SDK (platform 35), and a phone with Android 12 or later.
@@ -138,7 +149,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 keep.siddhartha=50000
 ```
 
-The release build is the real app. It is signed with the computer's debug key, which is fine for your own phone but not for publishing. `./gradlew assembleDebug` builds a separate app with sample data, kept in memory only.
+The release build is the real app. It is signed with the computer's debug key, which is fine for your own phone but not for publishing. `./gradlew assembleFriends` builds the version in `friends/`: no saved passwords, and no amount from `local.properties`. `./gradlew assembleDebug` builds a separate app with sample data, kept in memory only.
 
 ### First run
 
