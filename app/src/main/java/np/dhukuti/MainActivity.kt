@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color.TRANSPARENT
+import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.provider.Settings
@@ -105,7 +106,7 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
                     "friends" -> Friends({ who = it; tab = "friend" }) { ask = it }
                     "friend" -> Friend(who, { tab = "friends" }) { ask = it }
                     "sync" -> Update(today, reader, { tab = it }) { ask = it }
-                    "danger" -> Danger({ tab = "sync" }) { Store.setSignsIn(true); tab = "sync"; ask = Ask.Login(SID) }
+                    "danger" -> if (BuildConfig.PASSWORDS) Danger({ tab = "sync" }) { Store.setSignsIn(true); tab = "sync"; ask = Ask.Login(SID) }
                     "accounts" -> Accounts(today, { tab = "home" }) { ask = it }
                     else -> Setup(today, reader, bell, auto) { tab = "home" }
                 }
@@ -113,7 +114,7 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
         }
         if (tab != "setup") Tabs(tab) { tab = it } else Spacer(Modifier.navigationBarsPadding())
     }
-    ask?.let { a -> key(a) { when (a) { is Ask.Balance -> BalanceSheet(a.acct) { ask = null }; is Ask.Keep -> KeepSheet(a.acct) { ask = null }; is Ask.Login -> LoginSheet(a.acct) { ask = null }; else -> Sheet(a, today) { ask = it } } } }
+    ask?.let { a -> key(a) { when (a) { is Ask.Balance -> BalanceSheet(a.acct) { ask = null }; is Ask.Keep -> KeepSheet(a.acct) { ask = null }; is Ask.Login -> if (BuildConfig.PASSWORDS) LoginSheet(a.acct) { ask = null }; else -> Sheet(a, today) { ask = it } } } }
 }
 
 @Composable private fun Tabs(now: String, go: (String) -> Unit) = Row(Modifier.fillMaxWidth().background(Card).navigationBarsPadding().padding(horizontal = 8.dp, vertical = 12.dp)) {
@@ -319,7 +320,7 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
 /** Before a run: when each app was last read. After it: what was found. */
 @Composable private fun Update(today: LocalDate, reader: Boolean, go: (String) -> Unit, ask: (Ask) -> Unit) {
     val out = Sync.outcomes; val todo = Store.ledger.unsorted()
-    val c = LocalContext.current; val pw = Store.signsIn; val has = Store.vaultHas
+    val c = LocalContext.current; val pw = BuildConfig.PASSWORDS && Store.signsIn; val has = if (BuildConfig.PASSWORDS) Store.vaultHas else emptySet()
     fun begin(l: List<String>) { if (pw && l.any { it in has && !Store.bad(it) }) Vault.open(c, "Unlock saved passwords") { Sync.start(l, it) } else Sync.start(l) }
     fun leave() { if (!Sync.running) out.clear(); go("home") }
     BackHandler(onBack = ::leave)
@@ -329,7 +330,7 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
             Text("New payments", style = Lab); Text("${out.values.sumOf { it.fresh }}", style = num(48, 56)); Text("${out.values.count { it.ok }} of ${out.size} account${if (out.size == 1) "" else "s"} updated", style = Sub)
         }
         if (out.isEmpty()) {
-            ListCard {
+            if (BuildConfig.PASSWORDS) ListCard {
                 @Composable fun mode(icon: Int, p: Pair<Color, Color>, n: String, s: String, on: Boolean, pick: () -> Unit) =
                     Item({ Disc(p.first) { Ic(icon, p.second, 20.dp) } }, n, s, onClick = pick) { Ic(if (on) R.drawable.radio_button_checked else R.drawable.radio_button_unchecked, if (on) Pri else Ink3, label = if (on) "Chosen" else "Not chosen") }
                 mode(R.drawable.fingerprint, Info, "Fingerprint", "You touch the sensor for each app", !pw) { Store.setSignsIn(false) }
@@ -437,7 +438,7 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
                 Item({ val p = if (on) Good else Info; Disc(p.first) { Ic(if (on) R.drawable.check else icon, p.second, 20.dp) } }, n, s, minH = 80.dp) { if (on) Text("On", style = Lab) else Chip(label, false, 16.dp, Pri, onClick = go) }
             row(R.drawable.visibility, "Read bank screens", "Only statements, payment history and balances", reader, "Turn on") { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             row(R.drawable.notifications, "eSewa notifications", "Saves payments as they happen", bell, "Turn on") { open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-            row(R.drawable.bolt, "Keep running", if (auto) "Autostart is on, so Xiaomi won't stop it" else "Turn on Autostart so Xiaomi doesn't stop it", auto, "Open") {
+            if (Build.MANUFACTURER.equals("Xiaomi", true)) row(R.drawable.bolt, "Keep running", if (auto) "Autostart is on, so Xiaomi won't stop it" else "Turn on Autostart so Xiaomi doesn't stop it", auto, "Open") {
                 open(Intent().setComponent(ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")), Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${c.packageName}")))
             }
         }

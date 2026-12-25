@@ -18,6 +18,7 @@ android {
         versionName '1.0'
         // Personal, so it stays out of the repo: rupees that must remain in the Siddhartha account.
         buildConfigField 'long', 'KEEP_SIDDHARTHA', "${local.getProperty('keep.siddhartha', '0')}L"
+        buildConfigField 'boolean', 'PASSWORDS', 'true'
     }
     buildTypes {
         debug { applicationIdSuffix '.demo' }   // sample data for checking the screens; the real app is the release build
@@ -27,7 +28,16 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
             signingConfig signingConfigs.debug   // sideloaded onto one phone, never published
         }
+        // For other people's phones: nothing personal in it, and fingerprint sign-in only.
+        friends {
+            initWith release
+            matchingFallbacks = ['release']
+            applicationIdSuffix '.friends'
+            buildConfigField 'long', 'KEEP_SIDDHARTHA', '0L'
+            buildConfigField 'boolean', 'PASSWORDS', 'false'
+        }
     }
+    sourceSets { friends.java.srcDirs += 'src/release/java' }
     buildFeatures { compose true; buildConfig true }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
