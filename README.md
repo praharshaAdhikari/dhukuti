@@ -124,7 +124,7 @@ This mode is off by default and shows a warning first. **It puts your money at r
 
 ## Try it
 
-Download [`dhukuti-friends.apk`](friends/dhukuti-friends.apk) and open it on a phone with Android 12 or later. This version signs in by fingerprint only and can't save passwords.
+Download `dhukuti-friends.apk` from the [latest release](https://github.com/praharshaAdhikari/dhukuti/releases/latest) and open it on a phone with Android 12 or later. This version signs in by fingerprint only and can't save passwords.
 
 - Dhukuti can read the screens of the four apps and tap inside them. It has no internet permission.
 - Android may ask you to allow restricted settings in Dhukuti's app info before screen reading can be turned on.
@@ -149,7 +149,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 keep.siddhartha=50000
 ```
 
-The release build is the real app. It is signed with the computer's debug key, which is fine for your own phone but not for publishing. `./gradlew assembleFriends` builds the version in `friends/`: no saved passwords, and no amount from `local.properties`. `./gradlew assembleDebug` builds a separate app with sample data, kept in memory only.
+The release build is the real app. It is signed with the computer's debug key, which is fine for your own phone but not for publishing. `./gradlew assembleFriends` builds the version in the releases, as `app/build/outputs/apk/friends/app-friends.apk`: no saved passwords, and no amount from `local.properties`. `./gradlew assembleDebug` builds a separate app with sample data, kept in memory only.
 
 ### First run
 
