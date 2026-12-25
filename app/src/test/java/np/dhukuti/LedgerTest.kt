@@ -195,6 +195,13 @@ class LedgerTest {
         for (a in CAN_SIGN_IN) assertFalse("a payment page", isSignIn(a, listOf(b("Transaction PIN"), b("Confirm"), b("Login"))))
     }
 
+    /** Siddhartha's page on 25 Dec 2026: the day buttons are there while the list is still loading. */
+    @Test fun aStatementStillLoadingIsNotRead() {
+        val buttons = listOf("Full Statement", "7 Days", "15 Days", "1 Month", "Filter")
+        assertFalse(loaded(null)); assertFalse(loaded(parseScreen(SID, buttons, today) { null })); assertTrue(loaded(parseScreen(SID, sidStatement, today) { null }))
+        assertTrue("no payments, but loaded", loaded(parseScreen(SID, buttons + "Opening Balance\nNPR 45,259.50\nClosing Balance\nNPR 45,259.50", today) { null }))
+    }
+
     @Test fun updatePicksARangeThatReachesBackFarEnough() {
         val page = arrayOf(b("Back"), Part("Full Statement", "", false), b("7 Days"), b("15 Days"), b("1 Month"), b("Filter"))
         assertEquals("7 Days", tap(SID, 7, emptyMap(), *page)); assertEquals("15 Days", tap(NABIL, 8, emptyMap(), *page)); assertEquals("1 Month", tap(SID, 90, emptyMap(), *page))

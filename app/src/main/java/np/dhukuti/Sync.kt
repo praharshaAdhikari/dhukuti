@@ -55,6 +55,9 @@ val CAN_SIGN_IN get() = SIGN_IN_PAGE.keys
 fun isSignIn(acct: String, parts: List<Part>) = SIGN_IN_PAGE[acct]?.let { s -> parts.any { it.named(s) } } == true
 fun signInButton(parts: List<Part>) = parts.firstOrNull { it.tap && (it.named("Login") || it.named("Log In")) }
 
+/** False while a statement is still loading. */
+fun loaded(p: Page?) = p != null && (p.rows.isNotEmpty() || p.extra.isNotEmpty())
+
 fun isHistory(acct: String, parts: List<Part>) = parts.any { it.text.trim() == HISTORY[acct] }
 
 /** What to tap next and the name to remember it by, or null to wait. Each thing is tapped twice at most. [days] is how far back the statement must reach. */
@@ -225,11 +228,18 @@ object Sync {
     private fun history(c: ScreenReader, acct: String, root: AccessibilityNodeInfo, nodes: List<Pair<Part, AccessibilityNodeInfo>>, tap: Pair<Part, String>?, now: Long) {
         say("Reading payments", false)
         if (reading == 0L) reading = now
-        if (tap != null) { if (!ready(acct, tap.second, now)) return again(200); press(tap, nodes); return again(1_800) }
+        if (tap != null) {
+            // The statement first loads today by itself. Asking for more days before that is done lets today's answer arrive last and replace them.
+            if (!loaded(c.read()) && now - reading < 20_000) return again(400)
+            if (!ready(acct, tap.second, now)) return again(200)
+            press(tap, nodes); reading = now; still = 0; return again(1_800)
+        }
         val oldest = c.read()?.rows?.minOfOrNull { it.date }
         if (now - reading > 120_000) return finish(Outcome("Took too long. Tap to try again", false, fresh))
-        if (oldest == null) return if (now - reading > 12_000) done(acct) else again(500)
+        if (oldest == null) return if (now - reading > 20_000) done(acct) else again(500)
         val sig = nodes.map { it.first.text }.hashCode(); still = if (sig == last) still + 1 else 0; last = sig
+        // A list that stops short of the days asked for is asked for once more, in case it was the wrong one.
+        if (oldest > target && still >= 4 && RANGE_TAP in used && "again" !in used) { used["again"] = 1; used.remove(RANGE_TAP); return again(200) }
         if (oldest < target || still >= 4) return done(acct)
         list(root, c.resources.displayMetrics.heightPixels / 3)?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
         again(900)
