@@ -74,6 +74,23 @@ object Store {
         return ledger.add(Page(now, page.extra + old.mapNotNull { it.balance })).also { save() }
     }
 
+    /** Saves the statements you chose, however old their payments are. Returns the new payments. */
+    fun import(files: List<Statement>): List<Long> {
+        if (undecided) put("source", "import")   // a file shared to Dhukuti before the first screen was answered
+        val new = files.flatMap { f -> ledger.addEach(f.page).filter { it.second }.map { it.first } }
+        save()
+        for (f in files) if (upto(f.acct)?.let { it < f.until } != false) put("upto.${f.acct}", f.until.toString())
+        return new
+    }
+    /** Nobody has chosen between files and screen reading yet. Phones that already hold payments were reading the screen. */
+    val undecided get() = BuildConfig.CHOICE && "source" !in kv && ledger.rows.isEmpty()
+    /** Payments come only from statement files. */
+    val importing get() = tick.let { BuildConfig.IMPORT_ONLY || undecided || BuildConfig.CHOICE && kv["source"] == "import" }
+    fun setImporting(on: Boolean) { put("source", if (on) "import" else "screen"); tick++ }
+
+    /** The moment an account's imported statements reach. Payments after it are still to come. */
+    fun upto(acct: String) = kv["upto.$acct"]?.let(LocalDateTime::parse)
+
     /** Notes when an app's history was last read and how far back it went. */
     fun seen(acct: String, oldest: LocalDate?) {
         put("read.$acct", LocalDateTime.now().withNano(0).toString())

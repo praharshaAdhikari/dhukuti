@@ -19,6 +19,8 @@ android {
         // Personal, so it stays out of the repo: rupees that must remain in the Siddhartha account.
         buildConfigField 'long', 'KEEP_SIDDHARTHA', "${local.getProperty('keep.siddhartha', '0')}L"
         buildConfigField 'boolean', 'PASSWORDS', 'true'
+        buildConfigField 'boolean', 'IMPORT_ONLY', 'false'
+        buildConfigField 'boolean', 'CHOICE', 'false'
     }
     buildTypes {
         debug { applicationIdSuffix '.demo' }   // sample data for checking the screens; the real app is the release build
@@ -28,16 +30,28 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
             signingConfig signingConfigs.debug   // sideloaded onto one phone, never published
         }
-        // For other people's phones: nothing personal in it, and fingerprint sign-in only.
+        // For other people's phones: nothing personal in it, fingerprint sign-in only, and a choice between statement files and screen reading.
         friends {
             initWith release
             matchingFallbacks = ['release']
             applicationIdSuffix '.friends'
             buildConfigField 'long', 'KEEP_SIDDHARTHA', '0L'
             buildConfigField 'boolean', 'PASSWORDS', 'false'
+            buildConfigField 'boolean', 'CHOICE', 'true'
+        }
+        // For a store: payments come only from statement files. src/store/AndroidManifest.xml takes the readers out.
+        // shortcut: signed with the debug key and named .store; choose the final name and key before the first upload.
+        store {
+            initWith friends
+            applicationIdSuffix '.store'
+            buildConfigField 'boolean', 'IMPORT_ONLY', 'true'
+            buildConfigField 'boolean', 'CHOICE', 'false'
         }
     }
-    sourceSets { friends.java.srcDirs += 'src/release/java' }
+    sourceSets {
+        friends.java.srcDirs += 'src/release/java'
+        getByName('store').java.srcDirs += 'src/release/java'   // plain "store" means something else to Gradle here
+    }
     buildFeatures { compose true; buildConfig true }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

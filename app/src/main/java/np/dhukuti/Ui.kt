@@ -4,6 +4,8 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -93,6 +95,8 @@ val GROUP_ICON = mapOf("Food" to "Meals", "Bike" to "Servicing")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { icon?.let { Ic(it, if (on) OnPill else color, 18.dp) }; Text(text, style = LabM.copy(color = if (on) OnPill else color), maxLines = 1) }
     }
 
+@Composable fun Radio(on: Boolean) = Ic(if (on) R.drawable.radio_button_checked else R.drawable.radio_button_unchecked, if (on) Pri else Ink3, label = if (on) "Chosen" else "Not chosen")
+
 @Composable fun Btn(text: String, filled: Boolean = true, enabled: Boolean = true, color: Color = Pri, onClick: () -> Unit) =
     Box(Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(if (!filled) Color.Transparent else if (enabled) Pri else Line).clickable(enabled, role = Role.Button, onClick = onClick), Alignment.Center) {
         Text(text, style = LabM.copy(color = if (!filled) color else if (enabled) OnPri else Ink3))
@@ -104,7 +108,16 @@ val GROUP_ICON = mapOf("Food" to "Meals", "Bike" to "Servicing")
 
 @Composable fun Foot(s: String) = Text(s, Modifier.fillMaxWidth(), style = Sub, textAlign = TextAlign.Center)
 
-@Composable fun Screen(title: String, action: @Composable () -> Unit = {}, back: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
+@Composable private fun Bar(title: String, action: @Composable () -> Unit, back: (() -> Unit)?) =
     Row(Modifier.fillMaxWidth().height(64.dp).padding(start = if (back == null) 16.dp else 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) { back?.let { IconBtn(R.drawable.arrow_back, "Back", it); Spacer(Modifier.width(4.dp)) }; Text(title, Modifier.weight(1f), style = Head); action() }
+
+@Composable fun Screen(title: String, action: @Composable () -> Unit = {}, back: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
+    Bar(title, action, back)
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp), Arrangement.spacedBy(16.dp), content = content)
+}
+
+/** The same screen for lists that can grow long: only the days in view are drawn. */
+@Composable fun LongScreen(title: String, action: @Composable () -> Unit = {}, back: (() -> Unit)? = null, content: LazyListScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
+    Bar(title, action, back)
+    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
 }
