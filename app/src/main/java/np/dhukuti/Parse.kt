@@ -48,7 +48,7 @@ fun tidy(s: String): String {
 }
 
 /** Bank descriptions end with the other party, sometimes followed by a reference number. */
-private fun party(raw: String): String {
+internal fun party(raw: String): String {
     val parts = raw.split(",").map { it.trim() }.filter { p -> p.any(Char::isLetter) }
     val last = parts.lastOrNull() ?: raw
     return tidy(last.replace(Regex("""\b\d{6,}\b"""), "")).ifBlank { tidy(raw) }
@@ -128,6 +128,8 @@ private fun esewa(lines: List<String>, today: LocalDate, known: (Entry) -> Local
     return Page(out.rows, undated = out.undated)
 }
 
+internal fun gimeName(raw: String) = if ("ECOMTOPUP" in raw) "Ecom Top Up" else tidy(raw.split(":").filter { p -> p.any(Char::isLetter) }.joinToString(" ")).ifBlank { raw }
+
 /** Global IME's View Statement: name, amount, day and time, balance. A row cut by the screen edge is left for the next read. */
 private fun gime(lines: List<String>): Page {
     val l = lines.map { it.trim() }
@@ -136,8 +138,7 @@ private fun gime(lines: List<String>): Page {
         val amt = l.getOrNull(i - 1)?.takeIf(Regex("""[+-][\d,]+\.\d{2}""")::matches) ?: return@mapIndexedNotNull null
         val bal = l.getOrNull(i + 1)?.takeIf(Regex("""[\d,]+\.\d{2}""")::matches)?.let(::paisa) ?: return@mapIndexedNotNull null
         val raw = l.getOrNull(i - 2) ?: return@mapIndexedNotNull null
-        val name = if ("ECOMTOPUP" in raw) "Ecom Top Up" else tidy(raw.split(":").filter { p -> p.any(Char::isLetter) }.joinToString(" ")).ifBlank { raw }
-        Entry(GIME, date(y.toInt(), month(m), d.toInt()) ?: return@mapIndexedNotNull null, minute(time)!!, name, raw, paisa(amt)!!, if (amt.startsWith("-")) -1 else 1, bal)
+        Entry(GIME, date(y.toInt(), month(m), d.toInt()) ?: return@mapIndexedNotNull null, minute(time)!!, gimeName(raw), raw, paisa(amt)!!, if (amt.startsWith("-")) -1 else 1, bal)
     })
 }
 

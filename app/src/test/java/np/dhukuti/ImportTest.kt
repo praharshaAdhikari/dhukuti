@@ -75,4 +75,101 @@ class ImportTest {
         assertNull("18 Dec was complete", gap(LocalDateTime.of(2026, 12, 19, 0, 0)))
         assertNull(gap(LocalDateTime.of(2026, 12, 25, 9, 0)))
     }
+
+    // The banks' PDFs, as the text the PDF library gives for them: some values before their labels, and the row number stuck to the balance.
+    private val sid = """S.N Transaction Date Description Withdraw Deposit Balance
+Page : 1
+SAMPLE PERSON
+ACCOUNT STATEMENT
+From : 18-12-2026
+25-12-2026To : A/C Type : SVZA
+A/C No. : 00000000000
+Interest rate : 2.75
+Accrued Interest : 1.00
+Opening Balance : 46,259.50
+Closing Balance : 44,719.50
+2026-12-18 Opening Balance - - 46,259.50
+2026-12-18 00:00:00 Fund Trf frm NABIL BANK LTD - LAW:100000000000 FUN - 100.00 46,359.501
+2026-12-23 00:00:00 Fund Trf to NABIL BANK LTD (ESEW- Utility Payment, FUN 1,000.00 - 45,359.502"""
+    private val sid2 = """2026-12-24 00:00:00 Fund Trf to NABIL BANK LTD (ESEW- Utility Payment, FUN 100.00 - 45,259.503
+2026-12-25 00:00:00 Fund Trf to NABIL BANK LTD (ESEW- Utility Payment, FUN 190.00 - 45,069.504
+2026-12-25 00:00:00 Fund Trf to A/C PAYABLE IBFT (IN- 10000001ABcd,Mob FUN 350.00 - 44,719.505
+2026-12-25 Closing Balance - - 44,719.50
+It is understood and agreed that unless we/the bank receive notice in writing of any exception"""
+    private val nabil = """Electronic Account Statement
+2026-12-18From Date :
+2026-12-25To Date :
+Opening Balance : 250.00
+Closing Balance : 200.00
+S.N Transaction Date Description Cheque Number Withdraw Deposit Balance
+2026-12-18 Opening Balance - - 250.00
+2026-12-25 00:00:00 eSewa Load
+9800000000,
+300000003
+50.00 - 200.001
+2026-12-25 Closing Balance - - 200.00
+For a certified statement, please visit your nearest Nabil
+branch."""
+    private val gime = """Electronic Account Statement
+From 18-12-2026 To 25-12-2026
+Opening Balance 0.00
+Closing Balance 349.75
+TXN Date Value Date Description Remarks Withdraw Deposit Balance
+2026-12-23 2026-12-23 MOS::ECOMTOPUP ABC0000000:98
+00000000:500:FE
+500.25 - 349.75
+2026-12-23 2026-12-23 WD:1700000000000:GLBBNP
+KA
+00 - 850.00 850.00
+Records: 2 of 2 Page: 1 of 1"""
+    /** From top to bottom, a value stands after its label. */
+    private fun read(b: ByteArray, pages: List<String>) = bankFile(b, pages, pages.map { it.replace(Regex("""(?m)^([\d-]{10})(From|To)( Date)? :"""), "$2$3 : $1") })
+    private fun made(s: String) = "%PDF-1.5 /CreationDate(D:$s)".replace("\r", "").toByteArray()
+    private val evening = made("20261225211846+05'45'")
+
+    @Test fun readsBankPdfs() {
+        val s = read(evening, listOf(sid, sid2))!!
+        assertEquals(SID, s.acct); assertEquals(LocalDate.of(2026, 12, 18), s.from); assertEquals(LocalDateTime.of(2026, 12, 25, 21, 18, 46), s.until)
+        assertEquals(listOf(10000L, -100000L, -10000L, -19000L, -35000L), s.page.rows.map { it.paisa * it.dir })
+        assertEquals(listOf("Nabil Bank Ltd", ESEWA_PAYMENT, ESEWA_PAYMENT, ESEWA_PAYMENT, BANK_TRANSFER), s.page.rows.map { it.name })
+        val n = read(evening, listOf(nabil))!!
+        assertEquals(Entry(NABIL, LocalDate.of(2026, 12, 25), -1, "eSewa Load", "eSewa Load 9800000000, 300000003", 5000, -1, 20000), n.page.rows.single())
+        val g = read(made("20261225153844Z"), listOf(gime))!!
+        assertEquals("oldest first", listOf(85000L, -50025L), g.page.rows.map { it.paisa * it.dir }); assertEquals("Ecom Top Up", g.page.rows[1].name)
+        assertEquals("Nepal's time", LocalDateTime.of(2026, 12, 25, 21, 23, 44), g.until)
+        assertEquals("a file made later holds the whole last day", LocalDateTime.of(2026, 12, 26, 0, 0), read(made("20270102000000Z"), listOf(gime))!!.until)
+        assertEquals("nothing says when it was made", LocalDateTime.of(2026, 12, 25, 0, 0), read(ByteArray(9), listOf(gime))!!.until)
+        val none = nabil.replace("Closing Balance : 200.00", "Closing Balance : 250.00").lines().filterNot { "50.00 - 200.00" in it || "00:00:00" in it }.joinToString("\n")
+        assertEquals("a week without payments", 0, read(evening, listOf(none))!!.page.rows.size)
+    }
+
+    @Test fun refusesDamagedBankPdfs() {
+        assertNull(read(evening, listOf("An invoice. Opening Balance 5.00"))); assertNull(read(evening, emptyList()))
+        fun refused(vararg p: String) = assertThrows(Unusable::class.java) { read(evening, p.toList()) }
+        assertNull("the last page is missing", read(evening, listOf(sid)))
+        refused(sid, sid2.lines().last()); refused(sid.replace("46,359.50", "46,358.50"), sid2)   // a page in the middle missing, a digit changed
+        for (row in (sid + "\n" + sid2).lines().filter { "00:00:00" in it }) refused((sid + "\n" + sid2).replace(row, ""))
+        refused(gime.replace("850.00 850.00", "- 850.00")); refused(gime.replace("2026-12-23 2026-12-23 MOS", "2026-11-23 2026-11-23 MOS"))
+    }
+
+    @Test fun bankFilesAndScreensAgree() {
+        val today = LocalDate.of(2026, 12, 26); val pdf = read(evening, listOf(sid, sid2))!!.page
+        val screen = parseScreen(SID, listOf("Full Statement", "Fri, 25 Dec",
+            "Fund Trf to A/C PAYABLE IBFT (IN-10000001ABcd,Mob FUN MOB/SBLQR00110000001ABcd,Mobile Convergent,QR camera,NEW SAMPLE TRADING CENTER\nDr. NPR 350.00\nNPR 44,719.50\nRaise Dispute"), today) { null }!!
+        for (screenFirst in listOf(true, false)) {
+            val l = Ledger(); l.add(if (screenFirst) screen else pdf); l.add(if (screenFirst) pdf else screen)
+            assertEquals(5, l.rows.size); assertEquals(4471950L, l.balance(SID)); assertEquals(0, l.gaps(SID))
+            assertEquals("the screen knows the shop", "New Sample Trading Center", l.rows.values.single { it.paisa == 35000L }.name)
+        }
+        val l = Ledger(); l.add(pdf); assertEquals(0, l.add(pdf))
+        val (a, b) = l.rows.values.filter { it.name == ESEWA_PAYMENT }
+        l.sort(a.id, "Tea", "", "", true)
+        assertNull("one nameless payment says nothing about the next", l.rows.getValue(b.id).cat); assertNull(l.usual(b)); assertTrue(l.rules.isEmpty())
+    }
+
+    @Test fun transfersBetweenFilesAreLinked() {
+        val l = Ledger(); l.add(file.page); l.add(read(evening, listOf(nabil))!!.page); l.add(read(evening, listOf(gime))!!.page)
+        assertEquals("Transfer", l.rows.values.single { it.acct == NABIL }.cat)
+        assertTrue(l.rows.values.filter { it.acct == GIME && it.dir == 1 }.all { it.cat == null || it.cat == "Transfer" })
+    }
 }

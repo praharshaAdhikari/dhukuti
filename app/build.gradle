@@ -27,7 +27,7 @@ android {
         release {
             minifyEnabled true
             shrinkResources true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.debug   // sideloaded onto one phone, never published
         }
         // For other people's phones: nothing personal in it, fingerprint sign-in only, and a choice between statement files and screen reading.
@@ -52,6 +52,8 @@ android {
         friends.java.srcDirs += 'src/release/java'
         getByName('store').java.srcDirs += 'src/release/java'   // plain "store" means something else to Gradle here
     }
+    // The PDF library's Chinese, Japanese and Korean character tables, over 1 MB. A statement that needs them is refused as unreadable.
+    androidResources { ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:UniCNS*:UniGB*:UniJIS*:UniKS*:Adobe-CNS1*:Adobe-GB1*:Adobe-Japan*:Adobe-Korea*' }
     buildFeatures { compose true; buildConfig true }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -64,5 +66,7 @@ dependencies {
     implementation platform('androidx.compose:compose-bom:2025.05.01')
     implementation 'androidx.compose.material3:material3'
     implementation 'androidx.activity:activity-compose:1.10.1'
+    // Reads PDFs on every Android version. The encryption library it brings is only for locked files, which are refused.
+    implementation('com.tom-roush:pdfbox-android:2.0.27.0') { exclude group: 'org.bouncycastle' }
     testImplementation 'junit:junit:4.13.2'
 }

@@ -20,11 +20,14 @@ data class Txn(
     val noteless get() = cat in LOAN && note.isBlank()
     val spend get() = dir == -1 && kind !in FRIEND && kind != "Transfer" && kind != IGNORED
     val key get() = shopKey(name)
+    /** The statement didn't say who was paid, so nothing can be learned from the name. */
+    val nameless get() = name == BANK_TRANSFER || name == ESEWA_PAYMENT
 }
 
 /** A balance typed in, or read from an app's home page, true at that moment. */
 data class Typed(val paisa: Long, val date: LocalDate, val minute: Int)
 
+const val BANK_TRANSFER = "Bank transfer"; const val ESEWA_PAYMENT = "eSewa payment"
 val FRIEND = listOf("Lent", "Got back", "Borrowed", "Paid back")
 val LOAN = listOf("Lent", "Borrowed")
 /** Offers and mistaken entries. Kept, so the same notification is not added again, but never shown or counted. */
@@ -77,7 +80,7 @@ class Ledger(rows: Collection<Txn> = emptyList(), val rules: MutableMap<String, 
     }
 
     private fun join(t: Txn, e: Entry): Txn {
-        val better = e.balance != null && t.balance == null
+        val better = e.balance != null && (t.balance == null || t.nameless)
         return t.copy(
             minute = if (t.minute < 0 || t.notif && better) e.minute.takeIf { it >= 0 } ?: t.minute else t.minute,
             name = if (better) e.name else t.name, raw = if (better) e.raw else t.raw,
@@ -117,7 +120,7 @@ class Ledger(rows: Collection<Txn> = emptyList(), val rules: MutableMap<String, 
 
     private fun guess(t: Txn) = rules[t.key] ?: WORDS.firstOrNull { it.second.containsMatchIn(t.name) }?.first
 
-    fun usual(t: Txn): String? = rows.values.filter { it.id != t.id && it.key == t.key && it.cat != null && (it.dir == t.dir) }.maxByOrNull { it.id }?.cat
+    fun usual(t: Txn): String? = if (t.nameless) null else rows.values.filter { it.id != t.id && it.key == t.key && it.cat != null && (it.dir == t.dir) }.maxByOrNull { it.id }?.cat
 
     fun sort(id: Long, cat: String, note: String, friend: String, remember: Boolean, shares: Map<String, Long> = emptyMap(), what: String = "") {
         val t = rows[id] ?: return
@@ -126,7 +129,7 @@ class Ledger(rows: Collection<Txn> = emptyList(), val rules: MutableMap<String, 
         val dir = if (t.dir != 0 || cat == "Transfer") t.dir else if (cat in COMING_IN) 1 else -1
         rows[id] = t.copy(cat = cat, note = note, friend = friend, dir = dir, pair = if (cat == "Transfer") t.pair else 0, locked = true, what = if (cat == "Paid back") what else "")
             .let { if (it.spend) it.copy(shares = shares) else it.copy(shares = emptyMap()) }
-        if (remember) rules[t.key] = cat else rules.remove(t.key)
+        if (remember && !t.nameless) rules[t.key] = cat else rules.remove(t.key)
         settle()
     }
 

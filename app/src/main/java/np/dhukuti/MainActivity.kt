@@ -570,7 +570,7 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
             if (known.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { known.forEach { Chip(it, false) { friend = it } } }
             if (pick != "Paid back") Field(note, { note = it }, if (must) "What was it for?" else if (pick in LOAN) "What was it for? (optional)" else "Note (optional)")
         } else Field(note, { note = it }, "Note (optional)")
-        if (t != null && !loan && t.dir <= 0 && t.pair == 0L && t.acct != CASH) Row(verticalAlignment = Alignment.CenterVertically) {
+        if (t != null && !loan && t.dir <= 0 && t.pair == 0L && t.acct != CASH && !t.nameless) Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text("Remember for this shop", style = Name); Text("Off for shops that sell a bit of everything", style = Sub) }
             Switch(keep, { keep = it }, Modifier.semantics { contentDescription = "Remember for this shop" })
         }
