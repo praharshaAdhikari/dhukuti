@@ -124,7 +124,7 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
     // Android closed the app in between, so the chosen files are gone.
     if (tab in listOf("check", "rows", "done") && Import.files.isEmpty()) tab = "import"
     BackHandler(tab != "home") { tab = when (tab) { "friend" -> "friends"; "danger" -> "sync"; "rows" -> "check"; "check" -> "import"; "sync", "import" -> up; "source" -> "setup"; "terms" -> if (Store.undecided) "setup" else "source"; "first" -> "setup"; else -> "home" } }
-    Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
         Box(Modifier.weight(1f)) {
             key(tab) {
                 when (tab) {
