@@ -113,7 +113,7 @@ The version for other people asks on first open how it should get your payments.
 |---|---|---|
 | What it sees | Only the files you choose or share to it | The statement, history and balance pages of the four apps |
 | Who updates it | You download new statements | Dhukuti opens each app, and you sign in |
-| Accounts | eSewa only for now | All four |
+| Accounts | All four | All four |
 
 While importing is chosen, the screen reader and the notification reader are switched off and don't appear in Android's lists. People who use screen reading can still import a file, and a payment that comes in both ways is counted once.
 
@@ -125,7 +125,7 @@ For anyone who would rather not let an app read their screen. It reads only the 
 - It says which days are missing between two statements, and when an account is a week behind.
 - A file it can't read in full is refused, so no payment is dropped without you knowing.
 
-It reads eSewa's Excel statement so far. The banks' PDF statements come next.
+It reads eSewa's Excel statement and the PDF statements of Siddhartha, Nabil and Global IME. **Siddhartha's PDF leaves out shop names:** those payments show as "Bank transfer" or "eSewa payment". Reading the screen gets the names.
 
 ## Safety
 
@@ -188,7 +188,7 @@ Tracking starts six days before the first run.
 
 ## Code
 
-Kotlin and Jetpack Compose, with SQLite for storage and no third-party libraries.
+Kotlin and Jetpack Compose, with SQLite for storage. The one third-party library is PdfBox-Android, which reads the PDFs on the phone.
 
 | File | What it does |
 |---|---|
@@ -198,7 +198,8 @@ Kotlin and Jetpack Compose, with SQLite for storage and no third-party libraries
 | `Readers.kt` | The accessibility service and the notification listener |
 | `Sync.kt` | Update accounts: what may be tapped, signing in, and scrolling back |
 | `Vault.kt` | Encrypted passwords |
-| `Statement.kt` | Reads eSewa's Excel statement |
+| `Statement.kt` | Reads eSewa's Excel statement and the banks' PDF statements |
+| `Pdf.kt` | Gets the text out of a PDF |
 | `Import.kt` | Import screens, and the check for missing days |
 | `Choice.kt` | Choosing between files and screen reading, and Settings |
 | `MainActivity.kt`, `Ui.kt` | Screens and shared parts |
@@ -219,5 +220,6 @@ If you have an account at a bank that isn't here, you and a coding agent can add
 
 - Google Sans Flex and Inter Tight, under the SIL Open Font License (`licenses/`).
 - Material Symbols by Google, under the Apache License 2.0.
+- PdfBox-Android by Tom Roush, a port of Apache PDFBox, under the Apache License 2.0.
 
 Dhukuti is a personal project. It is not connected to or endorsed by eSewa or any bank.

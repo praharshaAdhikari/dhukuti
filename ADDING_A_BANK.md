@@ -140,9 +140,10 @@ These go with the import changes in the next part. A bank needs an entry in `APP
 | File | Change |
 |---|---|
 | `Statement.kt` | A function that takes the file's bytes and returns a `Statement`, or null when it isn't this bank's file |
-| `Import.kt` | The bank and its kind of file in `IMPORTS`. `Import.open` tries only `esewaFile` today: make it try each reader until one knows the file. `GuideSheet` has eSewa's steps for everyone: give each bank its own |
-| `src/friends/` and `src/store/AndroidManifest.xml` | The file's MIME type in both, so it can be shared to Dhukuti. `application/pdf` for a PDF |
-| `Choice.kt` | Texts that say only eSewa can be imported: "eSewa only for now", "It can't read the banks' files yet", "Steps for eSewa" and the one in `StopSheet` |
+| `Import.kt` | The bank and its kind of file in `IMPORTS`, and the page to open in `GuideSheet` |
+| `Pdf.kt` | `statement` picks the reader for a file. Add yours there, unless `bankFile` already reads it |
+| `src/friends/` and `src/store/AndroidManifest.xml` | The file's MIME type in both, so it can be shared to Dhukuti. Excel and PDF are there already |
+| `Choice.kt` | The text that names the four apps |
 | `README.md` | The two import sections |
 
 **Pick the format.** If the bank offers several, take the one that has the time, the other person or shop, the remarks and the balance. When they are equal, take the simplest to read: CSV, then Excel, then PDF. Look at the file's first bytes for its real type, since the name can be wrong.
@@ -150,7 +151,7 @@ These go with the import changes in the next part. A bank needs an entry in `APP
 - **CSV:** plain Kotlin. Mind quotes, and commas inside amounts.
 - **Old Excel, `.xls`:** `xls()` in `Statement.kt` reads it, but text cells only. Add number cells if the bank uses them.
 - **New Excel, `.xlsx`:** a zip of XML files. Java's zip and Android's XML parser are enough.
-- **PDF:** nothing in the repo reads one yet. Check the open pull requests first. If nobody has started, open an issue to say you are, then write one small function that gives the text of each page, for every bank to share. Android 15 and later can do this through `PdfRenderer`: check its current documentation. On an older phone, throw `Unusable` with a message that says so. Keep the bank's parser separate and working on plain text, because `PdfRenderer` doesn't run in the unit tests.
+- **PDF:** `Pdf.kt` gives the text of each page, and `bankFile` in `Statement.kt` reads three banks from it. If your bank's rows go day, description, out, in and balance, add its wording to the `when` in `bankFile` and its names to `payee`. Pick wording that no other bank would print. For another layout, write a separate function that works on plain text, because the PDF library doesn't run in the unit tests. The text comes in the order the file was written, so columns can swap or run together: `45,259.503` is a balance and row 3. Look at the real text before you write the pattern.
 - **Locked with a password:** throw `Unusable` with a clear message. Don't guess the password, ask for it or store it. If the bank gives only locked files, stop and tell the person.
 
 **The reader**
