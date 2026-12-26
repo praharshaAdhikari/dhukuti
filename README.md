@@ -2,7 +2,7 @@
 
 A native Android app that tracks spending, income and loans between friends. It reads payments from **eSewa, Siddhartha Bank, Nabil Bank and Global IME Bank**, so nothing has to be typed in by hand.
 
-The banks don't notify you of every payment, and exporting a statement from each app by hand every few days is a chore. Dhukuti reads the statement pages on the phone's own screen instead. It has no internet permission, so nothing it reads can leave the phone.
+The banks don't notify you of every payment, and exporting a statement from each app by hand every few days is a chore. Dhukuti reads the statement pages on the phone's own screen instead. If you'd rather not allow that, it can read [statement files](#import-or-screen-reading) you choose instead. It has no internet permission, so nothing it reads can leave the phone.
 
 | Home | Activity | Trends |
 |---|---|---|
@@ -105,12 +105,27 @@ Nabil answers an early tap with an error page, so a button there must have been 
 | Paid back: something they bought me | Counts as your spending, and leaves the debt alone |
 | Split payment | Each friend owes you their share |
 
-## Coming next
+## Import or screen reading
 
-Not in the released app yet:
+The version for other people asks on first open how it should get your payments. You can change it later under **Settings**, then **Payment source**, and your saved payments stay.
 
-- **Import instead of screen reading.** For anyone who would rather not let an app read their screen, Dhukuti will read statement files you choose. It starts with eSewa's Excel statement, and the banks' PDFs come after that.
-- **Your choice, on first open.** You pick importing or screen reading, and can switch later without losing saved payments.
+| | Import statements | Read my screen |
+|---|---|---|
+| What it sees | Only the files you choose or share to it | The statement, history and balance pages of the four apps |
+| Who updates it | You download new statements | Dhukuti opens each app, and you sign in |
+| Accounts | eSewa only for now | All four |
+
+While importing is chosen, the screen reader and the notification reader are switched off and don't appear in Android's lists. People who use screen reading can still import a file, and a payment that comes in both ways is counted once.
+
+## Import-only version
+
+For anyone who would rather not let an app read their screen. It reads only the statement files you choose or share to it, and asks for no permissions: the screen reader, the notification reader and the saved passwords are left out of it.
+
+- It shows what a file would add before anything is saved, and which payments it already has.
+- It says which days are missing between two statements, and when an account is a week behind.
+- A file it can't read in full is refused, so no payment is dropped without you knowing.
+
+It reads eSewa's Excel statement so far. The banks' PDF statements come next.
 
 ## Safety
 
@@ -158,7 +173,11 @@ keep.siddhartha=50000
 
 The release build is the real app. It is signed with the computer's debug key, which is fine for your own phone but not for publishing. `./gradlew assembleFriends` builds the version in the releases, as `app/build/outputs/apk/friends/app-friends.apk`: no saved passwords, and no amount from `local.properties`. `./gradlew assembleDebug` builds a separate app with sample data, kept in memory only.
 
+`./gradlew assembleStore` builds the [import-only version](#import-only-version).
+
 ### First run
+
+The version from the releases starts by asking you to [choose](#import-or-screen-reading). For your own release build:
 
 1. Tap the logo on Home to open **Set up Dhukuti**.
 2. Turn on **Read bank screens** and **eSewa notifications**. For an app installed from a file, Android may first ask you to allow restricted settings in its app info.
@@ -179,8 +198,15 @@ Kotlin and Jetpack Compose, with SQLite for storage and no third-party libraries
 | `Readers.kt` | The accessibility service and the notification listener |
 | `Sync.kt` | Update accounts: what may be tapped, signing in, and scrolling back |
 | `Vault.kt` | Encrypted passwords |
+| `Statement.kt` | Reads eSewa's Excel statement |
+| `Import.kt` | Import screens, and the check for missing days |
+| `Choice.kt` | Choosing between files and screen reading, and Settings |
 | `MainActivity.kt`, `Ui.kt` | Screens and shared parts |
-| `LedgerTest.kt` | Tests for parsing, the ledger and what may be tapped |
+| `LedgerTest.kt`, `ImportTest.kt` | Tests for parsing, the ledger, imports and what may be tapped |
+
+## Adding a bank
+
+If you have an account at a bank that isn't here, you and a coding agent can add it: see [ADDING_A_BANK.md](ADDING_A_BANK.md).
 
 ## Limits
 
