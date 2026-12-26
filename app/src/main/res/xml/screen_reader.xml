@@ -6,4 +6,4 @@
     android:canRetrieveWindowContent="true"
     android:description="@string/reader_about"
     android:notificationTimeout="100"
-    android:packageNames="com.f1soft.esewa,com.f1soft.banksmart.siddhartha,com.f1soft.nabilmbank,com.swifttechnology.globalsmart" />
+    android:packageNames="com.f1soft.esewa,com.f1soft.banksmart.siddhartha,com.f1soft.nabilmbank,com.swifttechnology.globalsmart,com.f1soft.sanimamobilebanking" />
