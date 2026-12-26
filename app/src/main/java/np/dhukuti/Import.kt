@@ -3,7 +3,9 @@ package np.dhukuti
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,7 +20,7 @@ import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
 /** Accounts whose files can be read, and what kind of file each one gives. */
-val IMPORTS = mapOf(ESEWA to "Excel file")
+val IMPORTS = mapOf(ESEWA to "Excel file", SID to "PDF file", NABIL to "PDF file", GIME to "PDF file")
 private const val MAX_FILE = 8 * 1024 * 1024
 
 /** A chosen file. [rows] are its payments and whether each is new. [gap] names the days missing before it. */
@@ -37,7 +39,7 @@ object Import {
             uris.map { u ->
                 val name = runCatching { c.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { q -> if (q.moveToFirst()) q.getString(0) else null } }.getOrNull() ?: "File"
                 val bytes = runCatching { load(c, u) }.getOrNull()
-                try { name to bytes?.let(::esewaFile) to if (bytes == null) "Dhukuti couldn't open this file" else "Not a statement Dhukuti can read" } catch (x: Unusable) { name to null to x.message!! }
+                try { name to bytes?.let { statement(c, it) } to if (bytes == null) "Dhukuti couldn't open this file" else "Not a statement Dhukuti can read" } catch (x: Unusable) { name to null to x.message!! }
             }
         }
         files = check(read.map { (f, why) -> Triple(f.first, f.second, why) }, Store.ledger.copy()) { Store.upto(it) }
@@ -103,11 +105,12 @@ fun late(today: LocalDate) = IMPORTS.keys.mapNotNull { a -> reached(a)?.let { a 
     Btn("Choose files", onClick = choose)
 }
 
-@Composable fun GuideSheet(acct: String, close: () -> Unit) = Bottom(close) {
-    val c = LocalContext.current
+@Composable fun GuideSheet(first: String, close: () -> Unit) = Bottom(close) {
+    val c = LocalContext.current; var acct by remember { mutableStateOf(first) }
     Text("Get your $acct statement", style = Head)
+    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { IMPORTS.keys.forEach { Chip(it, it == acct) { acct = it } } }
     Column {
-        listOf("Open Statement in $acct", "Pick the last 7 days or more", "Download it as an Excel file", "Come back here and choose the file").forEachIndexed { i, s ->
+        listOf("Open ${when (acct) { ESEWA -> "Statement"; GIME -> "View Statement"; else -> "Full Statement" }} in $acct", "Pick the last 7 days or more", if (acct == ESEWA) "Download it as an Excel file" else "Download it as a PDF", "Come back here and choose the file").forEachIndexed { i, s ->
             Item({ Disc(Plain.first) { Text("${i + 1}", style = Title) } }, s, null, 0.dp, 56.dp)
         }
     }
@@ -126,7 +129,7 @@ fun late(today: LocalDate) = IMPORTS.keys.mapNotNull { a -> reached(a)?.let { a 
     ListCard {
         all.forEachIndexed { i, f ->
             val old = f.rows.size - f.fresh
-            val sub = f.problem ?: f.gap ?: if (f.rows.isEmpty()) "No payments in this file" else if (f.fresh == 0) "Already saved" else "${f.fresh} new" + if (old > 0) ", $old already saved" else ""
+            val sub = f.problem ?: f.gap ?: if (f.rows.isEmpty()) "No payments in this file" else if (f.fresh == 0) "Already saved" else if (f.rows.any { it.first.nameless }) "${f.fresh} new. No shop names in this file" else "${f.fresh} new" + if (old > 0) ", $old already saved" else ""
             Item({ Mark(f.problem == null && f.gap == null) }, f.stmt?.acct ?: f.name, sub, onClick = if (f.rows.isNotEmpty()) ({ open(i) }) else null) { if (f.rows.isNotEmpty()) Ic(R.drawable.chevron_right) }
         }
     }

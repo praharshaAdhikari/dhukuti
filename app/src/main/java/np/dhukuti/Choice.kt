@@ -42,7 +42,7 @@ fun setImporting(c: Context, on: Boolean) {
     Ways(importing) { importing = it }
     Split("What this means", "")
     if (importing) Facts(Plain, Triple(R.drawable.lock, "Sees only the files you choose", "It can't open or see your apps"), Triple(R.drawable.sync, "You do the updating", "Download new statements about once a week"),
-        Triple(R.drawable.question_mark_f, "eSewa only for now", "It can't read the banks' files yet"))
+        Triple(R.drawable.receipt_long, "Works with four apps", "eSewa, Siddhartha, Nabil and Global IME"))
     else Facts(Plain, Triple(R.drawable.visibility, "Sees and taps in four apps", "eSewa, Siddhartha, Nabil and Global IME"), Triple(R.drawable.fingerprint, "You sign in, it does the rest", "Touch the sensor when each app asks"),
         Triple(R.drawable.notifications, "eSewa payments save themselves", "From eSewa's notifications, as they arrive"))
     Text("Both keep everything on this phone. Dhukuti has no internet access. You can change this later.", Modifier.padding(horizontal = 4.dp), style = Sub)
@@ -73,7 +73,7 @@ fun setImporting(c: Context, on: Boolean) {
     ListCard {
         if (importing) {
             link(R.drawable.upload_file, "Import statements", IMPORTS.keys.mapNotNull { a -> reached(a)?.let { "$a up to ${it.format(DM)}" } }.ifEmpty { listOf("Nothing imported yet") }.joinToString(", ")) { go("import") }
-            link(R.drawable.question_mark_f, "How to get a statement", "Steps for eSewa", onClick = guide)
+            link(R.drawable.question_mark_f, "How to get a statement", "Steps for each app", onClick = guide)
         } else {
             link(R.drawable.sync, "Update accounts", APPS.values.mapNotNull(Store::lastRead).maxOrNull()?.let { lastRead(it, today) } ?: "Not read yet") { go("sync") }
             link(R.drawable.upload_file, "Import statements", "Add files you downloaded") { go("import") }
@@ -98,6 +98,6 @@ fun setImporting(c: Context, on: Boolean) {
 
 @Composable fun StopSheet(close: () -> Unit, stop: () -> Unit) = Bottom(close) {
     Text("Stop reading your screen?", style = Head)
-    Text("Dhukuti turns off screen reading and eSewa notifications. New payments then come only from the statements you import, and only eSewa's for now.", style = Lab)
+    Text("Dhukuti turns off screen reading and eSewa notifications. New payments then come only from the statements you import.", style = Lab)
     Column { Btn("Switch to importing", onClick = stop); Btn("Cancel", false, onClick = close) }
 }
