@@ -2,7 +2,7 @@
 
 A native Android app that tracks spending, income and loans between friends. It reads payments from **eSewa, Siddhartha Bank, Nabil Bank and Global IME Bank**, so nothing has to be typed in by hand.
 
-These apps don't offer a way to export payments, and the banks don't notify you of every payment. Dhukuti reads the statement pages on the phone's own screen instead. It has no internet permission, so nothing it reads can leave the phone.
+The banks don't notify you of every payment, and exporting a statement from each app by hand every few days is a chore. Dhukuti reads the statement pages on the phone's own screen instead. It has no internet permission, so nothing it reads can leave the phone.
 
 | Home | Activity | Trends |
 |---|---|---|
@@ -104,6 +104,13 @@ Nabil answers an early tap with an error page, so a button there must have been 
 | Paid back: money I borrowed | You owe them less |
 | Paid back: something they bought me | Counts as your spending, and leaves the debt alone |
 | Split payment | Each friend owes you their share |
+
+## Coming next
+
+Not in the released app yet:
+
+- **Import instead of screen reading.** For anyone who would rather not let an app read their screen, Dhukuti will read statement files you choose. It starts with eSewa's Excel statement, and the banks' PDFs come after that.
+- **Your choice, on first open.** You pick importing or screen reading, and can switch later without losing saved payments.
 
 ## Safety
 
