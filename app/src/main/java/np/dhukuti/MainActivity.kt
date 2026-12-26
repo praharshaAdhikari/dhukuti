@@ -474,7 +474,7 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
     val c = LocalContext.current
     fun open(i: Intent) = openPage(c, i)
     Screen("Set up Dhukuti") {
-        Text("Dhukuti reads payments from eSewa, Siddhartha, Nabil and Global IME. Everything stays on this phone.", style = Name.copy(color = Ink2))
+        Text("Dhukuti reads payments from eSewa, Siddhartha, Nabil, Global IME and Sanima. Everything stays on this phone.", style = Name.copy(color = Ink2))
         ListCard {
             @Composable fun row(icon: Int, n: String, s: String, on: Boolean, label: String, go: () -> Unit) =
                 Item({ val p = if (on) Good else Info; Disc(p.first) { Ic(if (on) R.drawable.check else icon, p.second, 20.dp) } }, n, s, minH = 80.dp) { if (on) Text("On", style = Lab) else Chip(label, false, 16.dp, Pri, onClick = go) }
