@@ -45,21 +45,27 @@ class Ledger(rows: Collection<Txn> = emptyList(), val rules: MutableMap<String, 
     fun nextId() = next++
 
     /** Returns how many payments were new. */
-    fun add(page: Page): Int {
-        var fresh = 0
-        for (e in page.rows) {
-            val t = find(e)
-            if (t == null) { val id = nextId(); rows[id] = Txn(id, e.acct, e.date, e.minute, e.name, e.raw, e.paisa, e.dir, e.balance, notif = e.notif); fresh++ }
-            else rows[t.id] = join(t, e)
+    fun add(page: Page): Int = addEach(page).count { it.second }
+
+    /** The id each payment is kept under, and whether it was new. */
+    fun addEach(page: Page): List<Pair<Long, Boolean>> {
+        val done = page.rows.map { e ->
+            val t = find(e); val id = t?.id ?: nextId()
+            rows[id] = if (t != null) join(t, e) else Txn(id, e.acct, e.date, e.minute, e.name, e.raw, e.paisa, e.dir, e.balance, notif = e.notif)
+            id to (t == null)
         }
         page.rows.firstOrNull()?.let { if (page.extra.isNotEmpty()) openings[it.acct] = openings[it.acct].orEmpty() + page.extra }
         settle()
-        return fresh
+        return done
     }
+
+    /** A separate copy, to show what an import would add before anything is saved. */
+    fun copy() = Ledger(rows.values, rules.toMutableMap(), openings.toMutableMap())
 
     private fun find(e: Entry): Txn? {
         val same = rows.values.filter { it.acct == e.acct && it.date == e.date && it.paisa == e.paisa && (it.dir == e.dir || it.dir == 0 || e.dir == 0) }
-        if (e.balance != null) same.firstOrNull { it.balance == e.balance }?.let { return it }
+        // The same amount can lead to the same balance twice in a day, after money came in between. The time tells those apart.
+        if (e.balance != null) same.firstOrNull { it.balance == e.balance && (it.minute < 0 || e.minute < 0 || it.minute == e.minute) }?.let { return it }
         val open = same.filter { it.balance == null || e.balance == null }
         // shortcut: two payments of the same amount in the same minute count as one until the statement's balances split them.
         // Add a per-screen count if that ever happens.

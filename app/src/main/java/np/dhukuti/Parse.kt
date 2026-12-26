@@ -26,7 +26,7 @@ private val STAMP = Regex("""(\d{4}-\d{2}-\d{2}) (\d{1,2}):(\d{2}):\d{2} [AP]M""
 private val GSTAMP = Regex("""(\d{1,2}:\d{2} [AP]M) \| (\d{1,2}) ([A-Z][a-z]{2}) (\d{4})""")
 
 fun paisa(s: String): Long? = s.replace(",", "").trim().toBigDecimalOrNull()?.abs()?.movePointRight(2)?.toLong()
-private fun month(s: String) = (1..12).firstOrNull { java.time.Month.of(it).getDisplayName(TextStyle.SHORT, Locale.US).take(3).equals(s, true) }
+internal fun month(s: String) = (1..12).firstOrNull { java.time.Month.of(it).getDisplayName(TextStyle.SHORT, Locale.US).take(3).equals(s, true) }
 private fun date(y: Int, m: Int?, d: Int) = m?.let { runCatching { LocalDate.of(y, it, d) }.getOrNull() }
 
 /** The bank headings carry no year, so take the latest one that is not in the future. */
