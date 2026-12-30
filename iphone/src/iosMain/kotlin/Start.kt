@@ -1,6 +1,7 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
 package np.dhukuti
 
+import androidx.compose.foundation.ComposeFoundationFlags
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.uikit.OnFocusBehavior
 import androidx.compose.ui.window.ComposeUIViewController
@@ -27,7 +28,12 @@ import platform.UIKit.*
 /** What to show instead of saved payments. Only the simulator has any. */
 internal expect fun sample(): Ledger?
 
-fun main(args: Array<String>) = memScoped { autoreleasepool { UIApplicationMain(args.size + 1, (listOf("Dhukuti") + args).map { it.cstr.ptr }.toCValues(), null, NSStringFromClass(Delegate)); Unit } }
+fun main(args: Array<String>) {
+    // Compose 1.13 measures a finger's speed against what's under it. In a panel being pulled down that moves too, so the pull
+    // looks like one going up, and the panel springs back open. Its older way counts the movement. Drop this with Compose 1.14.
+    ComposeFoundationFlags.isDraggableVelocityTrackerFixEnabled = false; ComposeFoundationFlags.isDragNodeOffsetDoubleCountingFixEnabled = false
+    memScoped { autoreleasepool { UIApplicationMain(args.size + 1, (listOf("Dhukuti") + args).map { it.cstr.ptr }.toCValues(), null, NSStringFromClass(Delegate)); Unit } }
+}
 
 /** The folder is left out of iCloud backups: what you spend stays on this iPhone. */
 private fun folder(): String {
@@ -69,6 +75,7 @@ private class Root : UIViewController(null, null), UIScrollViewDelegateProtocol 
         clock.delegate = this; clock.accessibilityElementsHidden = true; clock.showsVerticalScrollIndicator = false; clock.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentBehavior.UIScrollViewContentInsetAdjustmentNever
         view.addSubview(clock); view.addSubview(app.view)
         app.didMoveToParentViewController(this)
+        MainScope().launch { while (true) { kotlinx.coroutines.delay(5000); platform.Foundation.NSLog("BACK edges " + view.gestureRecognizers?.joinToString { val g = it as UIGestureRecognizer; NSStringFromClass(g.`class`()!!) + " " + g.enabled }) } }
         MainScope().launch { snapshotFlow { darkText() }.collect { setNeedsStatusBarAppearanceUpdate() } }
     }
     override fun viewDidLayoutSubviews() {

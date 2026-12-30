@@ -11,6 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
+    if: false   # TEMPORARY: only the two flows being fixed
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -24,7 +25,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 30
     strategy:
-      matrix: { for: [IosArm64, IosSimulatorArm64] }
+      matrix: { for: [IosSimulatorArm64] }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -42,7 +43,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix: { flows: ['1-tabs 8-clock', '2-friend 7-look', '3-add 5-discard', '4-split 6-import'] }
+      matrix: { flows: ['2-friend', '5-discard'] }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6

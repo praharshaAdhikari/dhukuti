@@ -8,6 +8,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -66,8 +69,11 @@ private val LocalPinned = compositionLocalOf<Pinned?> { null }
         val nest = remember { object : NestedScrollConnection { override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { if (source == NestedScrollSource.UserInput && consumed.y != 0f) focus.clearFocus(); return Offset.Zero } } }
         CompositionLocalProvider(LocalPinned provides pinned, LocalLeave provides ::leave) {
             Column((if (gone != null) Modifier.still() else Modifier).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom)).padding(horizontal = 16.dp)) {
-                Column(Modifier.weight(1f, false).nestedScroll(nest).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), Arrangement.spacedBy(16.dp), content = content)
-                pinned.buttons?.let { b -> Column(Modifier.padding(bottom = 12.dp)) { b() } }
+                val at = rememberScrollState(); val card = Card
+                // What scrolls fades out above the buttons, so nothing looks cut off.
+                val fade = Modifier.drawWithContent { drawContent(); if (pinned.buttons != null && at.canScrollForward) { val h = 24.dp.toPx(); drawRect(Brush.verticalGradient(listOf(card.copy(alpha = 0f), card), size.height - h, size.height), Offset(0f, size.height - h), Size(size.width, h)) } }
+                Column(Modifier.weight(1f, false).then(fade).nestedScroll(nest).verticalScroll(at).padding(bottom = if (pinned.buttons != null) 4.dp else 16.dp), Arrangement.spacedBy(16.dp), content = content)
+                pinned.buttons?.let { b -> Column(Modifier.padding(vertical = 12.dp)) { b() } }
             }
         }
     }

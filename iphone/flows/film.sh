@@ -13,13 +13,22 @@ xcrun simctl install $phone "$app"
 # A statement in the phone's own files, to choose when importing.
 files=$(grep -l group.com.apple.FileProvider.LocalStorage ~/Library/Developer/CoreSimulator/Devices/$phone/data/Containers/Shared/AppGroup/*/.com.apple.mobile_container_manager.metadata.plist | head -1 || true)
 if [ -n "$files" ]; then mkdir -p "$(dirname "$files")/File Provider Storage"; cp ../app/src/test/resources/siddhartha.pdf "$(dirname "$files")/File Provider Storage/"; else echo "No folder for the phone's files"; fi
+# The window is only for swiping from the edge, which takes a mouse. Without the phone drawn around it.
+swiftc -o build/edge flows/edge.swift
+defaults write com.apple.iphonesimulator ShowChrome -bool false; open -a Simulator --args -CurrentDeviceUDID $phone; sleep 8
+back() {
+    until [ -n "$(find "$out/2-friend" -name 2-friend.png 2>/dev/null)" ]; do sleep 1; done; sleep 2
+    build/edge 0 0.25 2.5; sleep 2; xcrun simctl io $phone screenshot "$out/2-after-short-drag.png"; screencapture -x "$out/2-desktop.png"
+    build/edge 0 0.9 0.9
+}
 set +e
 for n in ${*:-$(cd flows; ls *.yaml | sed s/.yaml//)}; do
     f=flows/$n.yaml; real=; [ $n = 6-import ] && real=-real
     xcrun simctl terminate $phone $id 2>/dev/null; xcrun simctl launch --console-pty $phone $id $real > "$out/$n.log" 2>&1 & sleep 6
     xcrun simctl io $phone recordVideo --codec h264 --force "$out/$n.mp4" 2>/dev/null & film=$!; sleep 1
+    [ $n = 2-friend ] && { back & }
     maestro --udid=$phone test --test-output-dir "$out/$n" "$f" || { bad=1; xcrun simctl io $phone screenshot "$out/$n-failed.png"; maestro --udid=$phone hierarchy > "$out/$n-failed.json" 2>/dev/null; }
-    sleep 1; find "$out/$n" -name device-simulator.log -delete; grep -aE "BACK |ASK " "$out/$n.log" | cut -c1-200 | head -60; kill -INT $film; wait $film
+    sleep 1; find "$out/$n" -name device-simulator.log -delete; grep -aE "BACK |ASK " "$out/$n.log" | cut -c1-200 | uniq | head -60; kill -INT $film; wait $film
 done
 cp ~/Library/Logs/DiagnosticReports/Dhukuti* "$out" 2>/dev/null
 exit $bad
