@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <!-- Fills its square more than the other icons do, so it is drawn a little smaller to look the same size. -->
+  <group android:pivotX="12" android:pivotY="12" android:scaleX="0.85" android:scaleY="0.85">
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M20 3h-1V1h-2v2H7V1H5v2H4c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 18H4V8h16v13z"/>
+  </group>
+</vector>

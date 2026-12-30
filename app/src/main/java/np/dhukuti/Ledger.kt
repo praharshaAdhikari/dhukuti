@@ -213,4 +213,21 @@ private fun group(n: Long): String {
 fun full(p: Long) = group(abs(p) / 100) + "." + (abs(p) % 100).toString().padStart(2, '0')
 fun whole(p: Long) = group((abs(p) + 50) / 100)
 fun plain(p: Long) = if (p % 100 == 0L) whole(p) else full(p)
-fun short(p: Long): String { val k = (abs(p) + 5000) / 10000; return if (abs(p) < 100000) whole(p) else if (k >= 1000) "%.1fL".format(java.util.Locale.US, k / 1000.0).replace(".0", "") else "${k / 10}" + (if (k % 10 == 0L) "" else ".${k % 10}") + "K" }
+
+/** The friends a chart has room for, largest first: what each owes, or below 0 what you owe. Past [room], the last place adds up everyone else, the two ways apart. */
+fun top(f: Map<String, Long>, room: Int = 5): List<Pair<String, List<Long>>> {
+    val l = f.filterValues { it != 0L }.toList().sortedByDescending { abs(it.second) }
+    if (l.size <= room) return l.map { (n, p) -> n to listOf(p) }
+    val rest = l.drop(room - 1).map { it.second }
+    return l.take(room - 1).map { (n, p) -> n to listOf(p) } + ("${rest.size} more" to listOf(rest.filter { it > 0 }.sum(), rest.filter { it < 0 }.sum()).filter { it != 0L })
+}
+
+/** Spending in each 7 days up to [today], oldest first. Null for a week before the first payment, which says nothing about how much is usual. */
+fun weeks(all: List<Txn>, today: LocalDate, n: Int = 4): List<Long?> {
+    val first = all.minOfOrNull { it.date }
+    return (n - 1 downTo 0).map { w -> val end = today.minusDays(7L * w)
+        if (first == null || end < first) null else all.filter { it.spend && it.date > end.minusDays(7) && it.date <= end }.sumOf { it.mine } }
+}
+
+/** A week's amount against the week before, called [then], or null when there was none to compare with. */
+fun against(now: Long, last: Long?, then: String = "last week") = if (last == null) null else if (now == last) "Same as $then" else if (last == 0L) "None $then" else whole(now - last) + (if (now > last) " more" else " less") + " than $then"

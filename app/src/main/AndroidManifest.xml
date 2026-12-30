@@ -2,7 +2,7 @@
 <!-- No internet permission: nothing can leave the phone. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-    <application android:name=".App" android:label="Dhukuti" android:icon="@mipmap/ic_launcher" android:allowBackup="false"
+    <application android:name=".App" android:label="Dhukuti" android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.Dhukuti">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
             <intent-filter>

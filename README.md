@@ -42,7 +42,8 @@ All names and amounts in the screenshots are made up.
 
 **Overview**
 - Spending for the last 7 days, the daily average, and where the money went.
-- Money in and out over the last 4 weeks, what you kept, and each category compared with last week.
+- Your last four weeks side by side, next to a usual week. Tap a week to see where its money went, and how each category compares with the week before.
+- The payments of any day, week, month or year, from the calendar icon in Activity.
 - The balance of each account and the total. An amount that must stay in an account can be left out of what you have to spend.
 
 **Look**
@@ -216,7 +217,9 @@ Kotlin and Jetpack Compose, with SQLite for storage. The one third-party library
 | `Link.kt` | Linking accounts, and the list of banks still to come |
 | `Choice.kt` | Choosing between files and screen reading, and Settings |
 | `MainActivity.kt`, `Ui.kt` | Screens and shared parts |
-| `LedgerTest.kt`, `ImportTest.kt` | Tests for parsing, the ledger, imports and what may be tapped |
+| `Pages.kt` | Moving between pages and tabs |
+| `Period.kt` | Choosing a day, week, month or year in Activity |
+| `LedgerTest.kt`, `ImportTest.kt`, `PagesTest.kt`, `PeriodTest.kt` | Tests for parsing, the ledger, imports, what may be tapped, moving between pages and choosing dates |
 
 ## Adding a bank
 
