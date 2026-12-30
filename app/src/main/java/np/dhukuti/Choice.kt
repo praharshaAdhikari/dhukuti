@@ -1,5 +1,6 @@
 package np.dhukuti
 
+import android.app.UiModeManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -54,6 +55,10 @@ fun setImporting(c: Context, on: Boolean) {
     Column { Btn("Agree and open Android settings", onClick = agree); Btn("Import statements instead", false, onClick = back) }
 }
 
+/** Android keeps the choice for this app and restarts the screen in it. Auto follows the phone. */
+val LOOKS = listOf("Auto" to UiModeManager.MODE_NIGHT_AUTO, "Light" to UiModeManager.MODE_NIGHT_NO, "Dark" to UiModeManager.MODE_NIGHT_YES)
+fun setLook(c: Context, i: Int) { Store.setLook(i); c.getSystemService(UiModeManager::class.java).setApplicationNightMode(LOOKS[i].second) }
+
 /** What people use most comes first; the choice between the two ways, which rarely changes, comes last. */
 @Composable fun SettingsPage(today: LocalDate, reader: Boolean, bell: Boolean, auto: Boolean, back: () -> Unit, go: (String) -> Unit, guide: () -> Unit) = Screen("Settings", back = back) {
     val c = LocalContext.current; val importing = Store.importing; val xiaomi = Build.MANUFACTURER.equals("Xiaomi", true)
@@ -84,6 +89,8 @@ fun setImporting(c: Context, on: Boolean) {
             if (xiaomi) allowed(R.drawable.bolt, "Keep running", if (auto) "Autostart is on" else "Autostart is off", auto) { openAutostart(c) }
         }
     }
+    Split("Look", "")
+    ListCard { Box(Modifier.padding(12.dp)) { Seg(LOOKS.map { it.first }, Store.look) { setLook(c, it) } } }
     Split("Payment source", "")
     ListCard { link(if (importing) R.drawable.upload_file else R.drawable.visibility, if (importing) "Import statements" else "Read my screen", "Tap to change", Plain) { go("source") } }
 }

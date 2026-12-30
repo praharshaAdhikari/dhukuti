@@ -4,6 +4,7 @@ import android.app.AppOpsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color.TRANSPARENT
 import android.net.Uri
 import android.os.Build
@@ -77,10 +78,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) take(intent)
-        enableEdgeToEdge(SystemBarStyle.dark(TRANSPARENT), SystemBarStyle.dark(TRANSPARENT))
+        light = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES
+        val bars = if (light) SystemBarStyle.light(TRANSPARENT, TRANSPARENT) else SystemBarStyle.dark(TRANSPARENT); enableEdgeToEdge(bars, bars)
         window.isNavigationBarContrastEnforced = false
         setContent {
-            MaterialTheme(darkColorScheme(primary = Pri, onPrimary = OnPri, surface = Card, background = Bg, onSurface = Ink, onSurfaceVariant = Ink2, outline = Outline, surfaceContainerHighest = Line)) { Main(resumed, demoScreen(intent)) }
+            MaterialTheme((if (light) lightColorScheme() else darkColorScheme()).copy(primary = Acc, onPrimary = if (light) Card else OnPri, surface = Card, background = Bg, onSurface = Ink, onSurfaceVariant = Ink2, outline = Outline, surfaceContainerHighest = Line)) { Main(resumed, demoScreen(intent)) }
         }
     }
     override fun onResume() { super.onResume(); resumed++ }
@@ -175,7 +177,7 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
         Triple("friends", "Friends", R.drawable.group to R.drawable.group_f), Triple("activity", "Activity", R.drawable.receipt_long to R.drawable.receipt_long_f)).forEach { (k, l, i) ->
         val on = k == now || k == "home" && now in listOf("accounts", "sync", "link", "danger", "import", "check", "rows", "done") || k == "friends" && now == "friend"
         Column(Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { go(k) }.semantics { selected = on }.padding(top = 12.dp, bottom = 14.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-            Ic(if (on) i.second else i.first, if (on) Pri else Ink2); Text(l, style = Tiny.copy(color = if (on) Pri else Ink2))
+            Ic(if (on) i.second else i.first, if (on) Acc else Ink2); Text(l, style = Tiny.copy(color = if (on) Acc else Ink2))
         }
     }
 }
@@ -194,8 +196,8 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
     val bare = Store.noteless(); val bal = Store.accounts.mapNotNull(Store::free)
     HeroScreen("Dhukuti", shown.sumOf { it.mine }, day?.let { "Spent on " + from.plusDays(it.toLong()).format(DAYFULL) } ?: "Spent in 7 days, about Nrs. ${whole(spend.sumOf { it.mine } / 7)} a day",
         listOf(Fig(if (bal.isEmpty()) "–" else minus(bal.sum()) + whole(bal.sum()), "Balance") { go("accounts") }, Fig(whole(all.filter { it.cat == "Income" }.sumOf { it.mine }), "Income"), Fig(whole(owed.sum()), "Friends owe") { go("friends") }),
-        lead = { if (Store.importing) IconBtn(R.drawable.upload_file, "Import statements", Color.White) { go("import") } else IconBtn(R.drawable.sync, "Update accounts", Color.White) { go("sync") } },
-        action = { IconBtn(R.drawable.settings_f, "Settings", Color.White) { go("setup") } }, add = { ask(Ask.Add(false)) }, chart = { Days(spend, from, day) { day = if (day == it) null else it } }) {
+        lead = { if (Store.importing) IconBtn(R.drawable.upload_file, "Import statements", OnBrand) { go("import") } else IconBtn(R.drawable.sync, "Update accounts", OnBrand) { go("sync") } },
+        action = { IconBtn(R.drawable.settings_f, "Settings", OnBrand) { go("setup") } }, add = { ask(Ask.Add(false)) }, chart = { Days(spend, from, day) { day = if (day == it) null else it } }) {
         // Everything that needs you, in one card.
         val asks = buildList<@Composable () -> Unit> {
             fun need(icon: Int, name: String, sub: String, open: () -> Unit) = add { Item({ Disc(Warn.first) { Ic(icon, Warn.second, 20.dp) } }, name, sub, onClick = open) { Ic(R.drawable.chevron_right) } }
@@ -211,7 +213,7 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
         if (asks.isNotEmpty()) ListCard { asks.forEach { it() } }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (day == null) "Latest payments" else "Spent this day", Modifier.weight(1f), style = LabM)
-            Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button) { go("activity") }.padding(horizontal = 16.dp), Alignment.Center) { Text("See all", style = LabM.copy(color = Pri)) }
+            Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button) { go("activity") }.padding(horizontal = 16.dp), Alignment.Center) { Text("See all", style = LabM.copy(color = Acc)) }
         }
         if (recent.isEmpty()) Text(if (day == null) "Nothing here yet." else "Nothing spent this day.", Modifier.padding(horizontal = 16.dp), style = Lab)
         else ListCard { recent.forEach { PayRow(it, (it.cat ?: "Tap to sort") + " · " + dayName(it.date, today), ask) } }
@@ -228,8 +230,8 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
             val d = from.plusDays(i.toLong()); val bar = if (n == 0L) 0.dp else maxOf(6.dp, h * (n.toFloat() / max)); val round = RoundedCornerShape(10.dp)
             Column(Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { pick(i) }
                 .clearAndSetSemantics { contentDescription = "${d.format(DAYFULL)}, Nrs. ${whole(n)}"; selected = day == i }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.fillMaxWidth().height(h).background(Color.Black.copy(alpha = 0.18f), round), Alignment.BottomCenter) { Box(Modifier.fillMaxWidth().height(bar).background(Color.White.copy(alpha = if (i == lit) 0.95f else 0.45f), round)) }
-                Text(if (i == 6) "Today" else d.format(DAY3), Modifier.padding(top = 8.dp), style = Sub.copy(color = Color.White), maxLines = 1, softWrap = false)
+                Box(Modifier.fillMaxWidth().height(h).background(Slot, round), Alignment.BottomCenter) { Box(Modifier.fillMaxWidth().height(bar).background(OnBrand.copy(alpha = if (i == lit) 0.95f else 0.45f), round)) }
+                Text(if (i == 6) "Today" else d.format(DAY3), Modifier.padding(top = 8.dp), style = Sub.copy(color = OnBrand), maxLines = 1, softWrap = false)
             }
         }
     }
@@ -274,7 +276,7 @@ internal fun sign(t: Txn) = if (t.cat == "Transfer" || t.dir == 0) "" else if (t
             Text("Where it went in 7 days", Modifier.padding(start = 20.dp, top = 20.dp, end = 20.dp), style = Title)
             went.forEach { (cat, n) ->
                 Item({ CatIcon(cat) }, cat, null, 20.dp, below = {
-                    Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).background(Line, CircleShape)) { Box(Modifier.fillMaxWidth(n.toFloat() / went[0].second).height(4.dp).background(Pri, CircleShape)) }
+                    Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).background(Line, CircleShape)) { Box(Modifier.fillMaxWidth(n.toFloat() / went[0].second).height(4.dp).background(Meter, CircleShape)) }
                 }) { Text(whole(n), style = Amt) }
             }
             Spacer(Modifier.height(16.dp))
@@ -294,7 +296,7 @@ internal fun sign(t: Txn) = if (t.cat == "Transfer" || t.dir == 0) "" else if (t
 
 /** Each week's start, money in and money out. */
 @Composable private fun Weeks(w: List<Triple<LocalDate, Long, Long>>) = Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-    val max = w.maxOf { maxOf(it.second, it.third) }.coerceAtLeast(1); val small = Sub.copy(color = OnPill); val inn = Color.White; val out = Color.White.copy(alpha = 0.42f)
+    val max = w.maxOf { maxOf(it.second, it.third) }.coerceAtLeast(1); val small = Sub.copy(color = OnBrand); val inn = OnBrand; val out = OnBrand.copy(alpha = 0.42f)
     Row {
         w.forEach { (d, a, b) ->
             Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "Week from ${d.format(DM)}: in Nrs. ${whole(a)}, out Nrs. ${whole(b)}" }, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -384,7 +386,7 @@ internal fun update(c: Context, l: List<String>) {
                 val o = out[a]
                 val sub = o?.text ?: if (pw && Store.bad(a)) "Didn't sign in last time. Enter the password again" else if (Store.lastRead(a) != null && Store.ledger.gaps(a) > 0) "Payments skipped. Open it and scroll slowly" else lastRead(listOf(a), today)
                 Item({ if (o == null) Letter(a) else { val p = if (o.ok) Good else Warn; Disc(p.first) { Ic(if (o.ok) R.drawable.check else R.drawable.warning, p.second, 20.dp) } } },
-                    a, sub, onClick = { if (o?.ok == false) begin(listOf(a)) else ask(Ask.Account(a)) }) { IconBtn(R.drawable.sync, "Update $a", Pri) { begin(listOf(a)) } }
+                    a, sub, onClick = { if (o?.ok == false) begin(listOf(a)) else ask(Ask.Account(a)) }) { IconBtn(R.drawable.sync, "Update $a", Acc) { begin(listOf(a)) } }
             }
             if (out.isEmpty()) LinkRow { go("link") }
         }
@@ -405,7 +407,7 @@ internal fun update(c: Context, l: List<String>) {
     var sure by remember { mutableStateOf(false) }
     Screen("Saved passwords", back = back) {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Card).padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-            Disc(Bad) { Ic(R.drawable.warning, OnPri, 20.dp) }
+            Disc(Bad) { Ic(R.drawable.warning, OnBad, 20.dp) }
             Column { Text("This puts your money at risk", style = Title.copy(color = Bad)); Text("If someone gets past this phone's lock or Dhukuti's, they could sign in to your banks.", style = Sub) }
         }
         ListCard {
@@ -550,7 +552,7 @@ internal fun update(c: Context, l: List<String>) {
         } else Field(note, { note = it }, "Note (optional)")
         if (splits) Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Track)) {
             val with = parts().keys
-            Item({ Ic(R.drawable.group, Pri) }, "Split with friends", if (total <= 0) "Enter the amount first" else if (with.isEmpty()) "Only you" else "With " + with.joinToString(", "), onClick = if (total > 0) ({ split = true }) else null) { Ic(R.drawable.chevron_right) }
+            Item({ Ic(R.drawable.group, Acc) }, "Split with friends", if (total <= 0) "Enter the amount first" else if (with.isEmpty()) "Only you" else "With " + with.joinToString(", "), onClick = if (total > 0) ({ split = true }) else null) { Ic(R.drawable.chevron_right) }
         }
         if (t != null && !loan && t.dir <= 0 && t.pair == 0L && t.acct != CASH && !t.nameless) Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text("Remember for this shop", style = Name); Text("Off for shops that sell a bit of everything", style = Sub) }
@@ -599,7 +601,7 @@ private fun tooMuch(total: Long) = "The shares add up to more than Nrs. ${plain(
     val wrong = !equal && shares.any { it.second.isNotBlank() && typed(it.second) == null }
     val left = total - parts.values.sum()
     People((known + shares.map { it.first }).distinct(), { n -> shares.any { it.first == n } }, { n -> if (!shares.removeAll { it.first == n }) add(n) }) { naming = true }
-    if (naming) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.weight(1f)) { Field(name, { name = it }, "Friend's name") }; Chip("Add", false, 16.dp, Pri) { add(name) } }
+    if (naming) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.weight(1f)) { Field(name, { name = it }, "Friend's name") }; Chip("Add", false, 16.dp, Acc) { add(name) } }
     Seg(listOf("Equally", "Set amounts"), if (equal) 0 else 1) {
         // Typing starts from the equal shares.
         if (equal && it == 1) shares.indices.forEach { i -> shares[i] = shares[i].first to plain(equally(total, shares.size)).replace(",", "") }
@@ -623,7 +625,7 @@ private fun tooMuch(total: Long) = "The shares add up to more than Nrs. ${plain(
     Btn("Back", modifier = Modifier.weight(1f), quiet = true, onClick = back); Btn("Save", enabled = ready, modifier = Modifier.weight(1f), onClick = save)
 }
 
-@Composable private fun Seg(names: List<String>, now: Int, pick: (Int) -> Unit) = Row(Modifier.fillMaxWidth().background(Bg, CircleShape).padding(4.dp)) {
+@Composable fun Seg(names: List<String>, now: Int, pick: (Int) -> Unit) = Row(Modifier.fillMaxWidth().background(Bg, CircleShape).padding(4.dp)) {
     names.forEachIndexed { i, n ->
         Box(Modifier.weight(1f).height(48.dp).clip(CircleShape).background(if (i == now) Pill else Color.Transparent).clickable(role = Role.Tab) { pick(i) }.semantics { selected = i == now }, Alignment.Center) { Text(n, style = LabM.copy(color = if (i == now) OnPill else Ink2)) }
     }
@@ -640,7 +642,7 @@ private fun tooMuch(total: Long) = "The shares add up to more than Nrs. ${plain(
 
 /** Friends as tiles, with New at the end for someone who isn't there yet. */
 @Composable private fun People(names: List<String>, on: (String) -> Boolean, tap: (String) -> Unit, new: () -> Unit) = Tiles(names + null, (5 downTo 3).firstOrNull { (names.size + 1) % it == 0 } ?: 5) { n ->
-    if (n == null) Tile(false, "New", new) { Box(Modifier.size(40.dp).border(1.dp, Outline, CircleShape), Alignment.Center) { Ic(R.drawable.add, Pri) } }
+    if (n == null) Tile(false, "New", new) { Box(Modifier.size(40.dp).border(1.dp, Outline, CircleShape), Alignment.Center) { Ic(R.drawable.add, Acc) } }
     else Tile(on(n), n, { tap(n) }) { Disc(if (on(n)) Pri else Line) { Text(n.take(1).uppercase(), style = Title.copy(color = if (on(n)) OnPri else Ink)) } }
 }
 
@@ -651,7 +653,7 @@ private fun tooMuch(total: Long) = "The shares add up to more than Nrs. ${plain(
     Row(Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) { focus.requestFocus(); keys?.show() }, Arrangement.Center) {
         Text("Nrs.", Modifier.alignByBaseline(), style = num(22, 26, FontWeight.Medium, Ink2)); Spacer(Modifier.width(6.dp))
         BasicTextField(v, { if (it.length <= 12) set(it) }, Modifier.alignByBaseline().width(IntrinsicSize.Min).focusRequester(focus).semantics { contentDescription = "Amount in Nrs." }, textStyle = style, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), cursorBrush = SolidColor(Pri)) { box -> Box { if (v.isEmpty()) Text("0", style = style.copy(color = Outline)); box() } }
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), cursorBrush = SolidColor(Acc)) { box -> Box { if (v.isEmpty()) Text("0", style = style.copy(color = Outline)); box() } }
     }
 }
 
