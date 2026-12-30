@@ -1,5 +1,11 @@
 package np.dhukuti
 
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.activity.compose.BackHandler
 import android.app.AppOpsManager
 import android.content.ComponentName
 import android.content.Context
@@ -14,7 +20,6 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -22,7 +27,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -61,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.SecureFlagPolicy
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -68,7 +73,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val DAY3 = DateTimeFormatter.ofPattern("EEE", Locale.UK)
-private val DAYFULL = DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)
+internal val DAYFULL = DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)
 internal val DM = DateTimeFormatter.ofPattern("d MMM", Locale.UK)
 internal fun clock(m: Int) = "%02d:%02d".format(Locale.US, m / 60, m % 60)
 internal fun dayName(d: LocalDate, today: LocalDate) = when (d) { today -> "Today"; today.minusDays(1) -> "Yesterday"; else -> d.format(DAYFULL) }
@@ -112,7 +117,10 @@ private fun autostart(c: Context) = runCatching {
 private fun typed(s: String) = s.trim().takeIf { Regex("""[\d,]{1,12}(\.\d{1,2})?""").matches(it) }?.let(::paisa)
 
 /** What the sheet is doing: sorting one payment, working through the unsorted ones, or adding by hand. */
-private sealed interface Ask { data class One(val id: Long, val split: Boolean = false) : Ask; data class Queue(val ids: List<Long>, val at: Int = 0, val notes: Boolean = false) : Ask; data class Add(val friends: Boolean, val friend: String = "") : Ask; data class Balance(val acct: String) : Ask; data class Keep(val acct: String) : Ask; data class Login(val acct: String) : Ask; data class Guide(val acct: String) : Ask; data class Account(val acct: String) : Ask; data object SignIn : Ask; data object Stop : Ask; data object Wipe : Ask }
+private sealed interface Ask { data object Dates : Ask; data class One(val id: Long, val split: Boolean = false) : Ask; data class Queue(val ids: List<Long>, val at: Int = 0, val notes: Boolean = false) : Ask; data class Add(val friends: Boolean, val friend: String = "") : Ask; data class Balance(val acct: String) : Ask; data class Keep(val acct: String) : Ask; data class Login(val acct: String) : Ask; data class Guide(val acct: String) : Ask; data class Account(val acct: String) : Ask; data object SignIn : Ask; data object Stop : Ask; data object Wipe : Ask }
+
+/** The page Back leads to. [up] is where Update accounts was opened from, and [into] where Import was. */
+internal fun above(tab: String, up: String, into: String, undecided: Boolean) = when (tab) { "friend" -> "friends"; "danger", "link" -> "sync"; "rows" -> "check"; "check" -> "import"; "sync" -> up; "import" -> into; "source", "first" -> "setup"; "terms" -> if (undecided) "setup" else "source"; else -> "home" }
 
 @Composable private fun Main(resumed: Int, start: String?) {
     val c = LocalContext.current
@@ -121,10 +129,12 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
     val auto = remember(resumed) { autostart(c) }
     val today = remember(resumed, Store.tick) { LocalDate.now() }
     var tab by rememberSaveable { mutableStateOf(start?.takeIf { it != "ask" && it != "split" } ?: if (Store.undecided || BuildConfig.IMPORT_ONLY && Store.ledger.rows.isEmpty()) "setup" else "home") }
-    // Where Back leads from the pages that both Home and Settings open.
-    var up by rememberSaveable { mutableStateOf("home") }
+    // Where Back leads from the pages that can be opened from more than one place.
+    var up by rememberSaveable { mutableStateOf("home") }; var into by rememberSaveable { mutableStateOf("home") }
     var ask by remember { mutableStateOf<Ask?>(when (start) { "ask" -> Ask.Queue(Store.ledger.unsorted().map { it.id }); "split" -> Ask.One(Store.ledger.visible().first { it.shares.isNotEmpty() }.id, true); else -> if (Store.askNotes) Ask.Queue(Store.noteless(), notes = true) else null }) }
     LaunchedEffect(Unit) { Store.askNotes = false }
+    // The days picked on Activity, or null for the last 4 weeks.
+    var span by rememberSaveable { mutableStateOf<Period?>(null) }
     var who by rememberSaveable { mutableStateOf("") }
     var file by rememberSaveable { mutableIntStateOf(0) }
     // Whose password is asked for once the warning is accepted.
@@ -135,47 +145,49 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
     // Any kind of file can be chosen: file managers label old Excel files in different ways, and a wrong one gets a clear answer.
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { open(it) }
     val choose = { runCatching { picker.launch(arrayOf("*/*")) }.onFailure { Toast.makeText(c, "Could not open your files", Toast.LENGTH_SHORT).show() }; Unit }
-    LaunchedEffect(Import.shared) { val l = Import.shared; if (l.isNotEmpty()) { Import.shared = emptyList(); open(l) } }
+    LaunchedEffect(Import.shared) { val l = Import.shared; if (l.isNotEmpty()) { Import.shared = emptyList(); into = "home"; open(l) } }
     // Android closed the app in between, so the chosen files are gone.
     if (tab in listOf("check", "rows", "done") && Import.files.isEmpty()) tab = "import"
-    BackHandler(tab != "home") { tab = when (tab) { "friend" -> "friends"; "danger", "link" -> "sync"; "rows" -> "check"; "check" -> "import"; "sync", "import" -> up; "source" -> "setup"; "terms" -> if (Store.undecided) "setup" else "source"; "first" -> "setup"; else -> "home" } }
+    // What an update found is cleared once its page has slid away, so it doesn't change on the way out.
+    fun leave() { tab = up; scope.launch { delay(SLIDE + 100L); if (tab != "sync" && !Sync.running) Sync.outcomes.clear() } }
+    val above = { t: String -> above(t, up, into, Store.undecided) }
     Column(Modifier.fillMaxSize().background(Bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
-        Box(Modifier.weight(1f)) {
-            key(tab) {
-                when (tab) {
-                    "home" -> Home(today, reader, { up = "home"; tab = it }) { ask = it }
-                    "activity" -> Activity(today) { ask = it }
-                    "trends" -> Trends(today) { ask = it }
-                    "friends" -> Friends({ who = it; tab = "friend" }) { ask = it }
-                    "friend" -> Friend(who, { tab = "friends" }) { ask = it }
-                    "sync" -> Update(today, reader, { tab = if (it == "home") up else it }) { ask = it }
-                    "danger" -> if (BuildConfig.PASSWORDS) Danger({ tab = "sync" }) { Store.setSignsIn(true); tab = "sync"; ask = Ask.Login(first) }
-                    "link" -> LinkPage({ tab = "sync" }) { ask = Ask.Account(it) }
-                    "accounts" -> Accounts(today, { tab = "home" }, { up = "home"; tab = "link" }) { ask = it }
-                    "import" -> ImportAgain(today, { tab = up }, choose) { ask = Ask.Guide(it) }
-                    "check" -> ImportCheck({ tab = "import" }, choose, { file = it; tab = "rows" }) { Import.save(); tab = if (Import.added.isEmpty()) "home" else "done" }
-                    "rows" -> Import.files.getOrNull(file)?.takeIf { it.stmt != null }?.let { ImportRows(it, today) { tab = "check" } }
-                    "done" -> ImportDone({ tab = "home" }) { tab = "home"; ask = Ask.Queue(it) }
-                    "terms" -> Terms({ tab = if (Store.undecided) "setup" else "source" }) { setImporting(c, false); tab = "setup"; openPage(c, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                    "source" -> Source({ tab = "setup" }) { if (it) ask = Ask.Stop else tab = "terms" }
-                    else -> if (BuildConfig.IMPORT_ONLY || tab == "first") ImportFirst(today, choose, { ask = Ask.Guide(it) }) { tab = "home" }
-                    else if (Store.undecided) Choose { if (it) { setImporting(c, true); tab = "first" } else tab = "terms" }
-                    else SettingsPage(today, reader, bell, auto, { tab = "home" }, { up = "setup"; tab = it }) { ask = Ask.Guide(ESEWA) }
-                }
+        Pages(tab, above, { it !in listOf("setup", "first", "terms", "source") }, { if (tab == "sync") leave() else tab = above(tab) }, { tab = it }, { Tabs(tab) { tab = it } }) { page ->
+            when (page) {
+                "home" -> Home(today, reader, { up = "home"; into = "home"; tab = it }) { ask = it }
+                "activity" -> Activity(today, span, { span = it }) { ask = it }
+                "trends" -> Trends(today) { ask = it }
+                "friends" -> Friends({ who = it; tab = "friend" }) { ask = it }
+                "friend" -> Friend(who, { tab = "friends" }) { ask = it }
+                "sync" -> Update(today, reader, { if (it == "home") leave() else { into = "sync"; tab = it } }) { ask = it }
+                "danger" -> if (BuildConfig.PASSWORDS) Danger({ tab = "sync" }) { Store.setSignsIn(true); tab = "sync"; ask = Ask.Login(first) }
+                "link" -> LinkPage({ tab = "sync" }) { ask = Ask.Account(it) }
+                "accounts" -> Accounts(today, { tab = "home" }, { up = "home"; tab = "link" }) { ask = it }
+                "import" -> ImportAgain(today, { tab = into }, choose) { ask = Ask.Guide(it) }
+                "check" -> ImportCheck({ tab = "import" }, choose, { file = it; tab = "rows" }) { Import.save(); tab = if (Import.added.isEmpty()) "home" else "done" }
+                "rows" -> Import.files.getOrNull(file)?.takeIf { it.stmt != null }?.let { ImportRows(it, today) { tab = "check" } }
+                "done" -> ImportDone({ tab = "home" }) { tab = "home"; ask = Ask.Queue(it) }
+                "terms" -> Terms({ tab = if (Store.undecided) "setup" else "source" }) { setImporting(c, false); tab = "setup"; openPage(c, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                "source" -> Source({ tab = "setup" }) { if (it) ask = Ask.Stop else tab = "terms" }
+                else -> if (BuildConfig.IMPORT_ONLY || page == "first") ImportFirst(today, choose, { ask = Ask.Guide(it) }) { tab = "home" }
+                else if (Store.undecided) Choose { if (it) { setImporting(c, true); tab = "first" } else tab = "terms" }
+                else SettingsPage(today, reader, bell, auto, { tab = "home" }, { up = "setup"; into = "setup"; tab = it }) { ask = Ask.Guide(ESEWA) }
             }
         }
-        if (tab !in listOf("setup", "first", "terms", "source")) Tabs(tab) { tab = it } else Spacer(Modifier.navigationBarsPadding())
     }
-    ask?.let { a -> key(a) { when (a) { is Ask.Balance -> BalanceSheet(a.acct) { ask = null }; is Ask.Keep -> KeepSheet(a.acct) { ask = null }; is Ask.Guide -> GuideSheet(a.acct) { ask = null }; is Ask.Stop -> StopSheet({ ask = null }) { setImporting(c, true); ask = null; tab = "setup" }; is Ask.Login -> if (BuildConfig.PASSWORDS) LoginSheet(a.acct) { ask = null }; is Ask.Wipe -> if (BuildConfig.PASSWORDS) WipeSheet { ask = null }
+    // A closed panel stays until it has slid down.
+    var open by remember { mutableStateOf<Ask?>(null) }
+    if (ask != null) open = ask else if (open != null && !Smooth.ok(c)) open = null
+    open?.let { a -> key(a) { CompositionLocalProvider(LocalGone provides if (ask == null) ({ open = null }) else null) { when (a) { is Ask.Dates -> PeriodSheet(span, today, { ask = null }) { span = it; ask = null }; is Ask.Balance -> BalanceSheet(a.acct) { ask = null }; is Ask.Keep -> KeepSheet(a.acct) { ask = null }; is Ask.Guide -> GuideSheet(a.acct) { ask = null }; is Ask.Stop -> StopSheet({ ask = null }) { setImporting(c, true); ask = null; tab = "setup" }; is Ask.Login -> if (BuildConfig.PASSWORDS) LoginSheet(a.acct) { ask = null }; is Ask.Wipe -> if (BuildConfig.PASSWORDS) WipeSheet { ask = null }
         is Ask.Account -> AccountSheet(a.acct, today, reader, { ask = null }, { tab = "setup" }) { if (Store.signsIn) ask = Ask.Login(a.acct) else if (a.acct in Store.vaultHas) ask = Ask.SignIn else warn(a.acct) }
         is Ask.SignIn -> if (BuildConfig.PASSWORDS) SignInSheet({ ask = null }, { warn(Store.linked.first { it in CAN_SIGN_IN }) }) { ask = Ask.Wipe }
-        else -> Sheet(a, today) { ask = it } } } }
+        else -> Sheet(a, today) { ask = it } } } } }
 }
 
 @Composable private fun Tabs(now: String, go: (String) -> Unit) = Row(Modifier.fillMaxWidth().background(Card).drawBehind { drawRect(Line, size = Size(size.width, 1.dp.toPx())) }.navigationBarsPadding()) {
     listOf(Triple("home", "Home", R.drawable.home to R.drawable.home_f), Triple("trends", "Trends", R.drawable.bar_chart to R.drawable.bar_chart),
         Triple("friends", "Friends", R.drawable.group to R.drawable.group_f), Triple("activity", "Activity", R.drawable.receipt_long to R.drawable.receipt_long_f)).forEach { (k, l, i) ->
-        val on = k == now || k == "home" && now in listOf("accounts", "sync", "link", "danger", "import", "check", "rows", "done") || k == "friends" && now == "friend"
+        val on = k == now || k == "friends" && now == "friend" || k == "home" && now !in TABS && now != "friend"
         Column(Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { go(k) }.semantics { selected = on }.padding(top = 12.dp, bottom = 14.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
             Ic(if (on) i.second else i.first, if (on) Acc else Ink2); Text(l, style = Tiny.copy(color = if (on) Acc else Ink2))
         }
@@ -224,32 +236,44 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
 
 @Composable private fun Days(spend: List<Txn>, from: LocalDate, day: Int?, pick: (Int) -> Unit) {
     val s = (0..6).map { d -> spend.filter { it.date == from.plusDays(d.toLong()) }.sumOf { it.mine } }
-    val max = s.max(); val lit = day ?: if (max > 0) s.indexOf(max) else -1; val h = 72.dp
-    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        s.forEachIndexed { i, n ->
-            val d = from.plusDays(i.toLong()); val bar = if (n == 0L) 0.dp else maxOf(6.dp, h * (n.toFloat() / max)); val round = RoundedCornerShape(10.dp)
-            Column(Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { pick(i) }
-                .clearAndSetSemantics { contentDescription = "${d.format(DAYFULL)}, Nrs. ${whole(n)}"; selected = day == i }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.fillMaxWidth().height(h).background(Slot, round), Alignment.BottomCenter) { Box(Modifier.fillMaxWidth().height(bar).background(OnBrand.copy(alpha = if (i == lit) 0.95f else 0.45f), round)) }
-                Text(if (i == 6) "Today" else d.format(DAY3), Modifier.padding(top = 8.dp), style = Sub.copy(color = OnBrand), maxLines = 1, softWrap = false)
-            }
-        }
-    }
+    val lit = day ?: if (s.max() > 0) s.indexOf(s.max()) else -1
+    Spots(s.mapIndexed { i, n -> val d = from.plusDays(i.toLong())
+        Spot(if (i == 6) "Today" else d.format(DAY3), "${d.format(DAYFULL)}, Nrs. ${whole(n)}", listOf(n to if (i == lit) DARK else SOFT), day == i) { pick(i) } })
 }
 
 internal fun title(t: Txn) = if (t.pair != 0L) "${t.acct} to ${Store.ledger.rows[t.pair]?.acct}" else t.name
 internal fun sign(t: Txn) = if (t.cat == "Transfer" || t.dir == 0) "" else if (t.dir > 0) "+" else "−"
 
-@Composable private fun Activity(today: LocalDate, ask: (Ask) -> Unit) {
+@Composable private fun Activity(today: LocalDate, span: Period?, show: (Period?) -> Unit, ask: (Ask) -> Unit) {
     var f by rememberSaveable { mutableStateOf("All") }
-    val l = Store.ledger.visible().filter { when (f) { "Spending" -> it.spend; "Friends" -> it.cat in FRIEND || it.shares.isNotEmpty(); "Income" -> it.cat == "Income"; else -> true } }
-    LongScreen("Activity", add = { ask(Ask.Add(false)) }) {
-        item { Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { listOf("All", "Spending", "Friends", "Income").forEach { x -> Chip(x, x == f) { f = x } } } }
-        if (l.isEmpty()) item { Text("Nothing here yet.", style = Lab) }
+    val all = Store.ledger.visible().filter { when (f) { "Spent" -> it.spend; "Loans" -> it.cat in FRIEND || it.shares.isNotEmpty(); "Income" -> it.cat == "Income"; else -> true } }
+    // What the gold adds up: the four weeks Trends shows, or the days that were picked.
+    fun sum(t: Txn) = when (f) { "Income" -> t.paisa; "Loans" -> if (t.cat in FRIEND) t.paisa else t.shares.values.sum(); else -> if (t.spend) t.mine else 0 }
+    val from = today.minusDays(27); val first = Store.ledger.visible().minOfOrNull { it.date } ?: today
+    val days = all.groupBy { it.date }.mapValues { (_, r) -> r.sumOf(::sum) }; val l = if (span == null) all else all.filter { it.date in span }
+    fun total(p: Period) = days.filterKeys { it in p }.values.sum()
+    // Other days are a new list, so it starts at the top. Coming back to the tab keeps its place.
+    val s = rememberLazyListState(); var was by rememberSaveable { mutableStateOf(span) }
+    LaunchedEffect(span) { if (was != span) { was = span; s.requestScrollToItem(0) } }
+    if (span != null && LocalFront.current) BackHandler { show(null) }
+    val what = when (f) { "Income" -> "Income"; "Loans" -> "Loans"; else -> "Spent" }
+    LongHeroScreen("Activity", total(span ?: Period("Week", from, today)), what + " " + (span?.said(today) ?: "in the last 4 weeks"), listOf("All", "Spent", "Income", "Loans"), f, { f = it }, s,
+        if (span == null) null else ({ IconBtn(R.drawable.arrow_back, "Back to the last 4 weeks", OnBrand) { show(null) } }), { IconBtn(R.drawable.calendar, "Choose dates", OnBrand) { ask(Ask.Dates) } }, { ask(Ask.Add(false)) }, {
+        val parts = span?.parts() ?: (0L..3L).map { w -> from.plusDays(7 * w).let { Period("Week", it, it.plusDays(6)) } }
+        Spots(parts.map { p ->
+            // A week in a month or in the last 4 has a bar for each day, the same width even where the month cuts it short.
+            val week = span == null || span.kind == "Month"; val dark = span?.day ?: today
+            val bars = if (!week) listOf(total(p) to if (dark in p) DARK else SOFT) else (0L..6L).map { (if (span == null) p.from else sunday(p.from)).plusDays(it) }.map { d -> (if (d in p) days[d] ?: 0 else 0) to if (d == dark) DARK else SOFT }
+            Spot(if (span?.kind == "Year") p.from.month.name.take(1) else if (week) p.from.format(DM) else p.day!!.format(DAY3), "${p.said(today)}, Nrs. ${whole(total(p))}", bars, span?.day != null && p == span,
+                if (p.day?.let { it in first..today } ?: p.meets(first, today)) ({ show(if (p == span) p.copy(day = null) else p) }) else null)
+        })
+    }) {
+        val side = Modifier.padding(horizontal = 16.dp)
+        if (l.isEmpty()) item { Text(if (span == null) "Nothing here yet." else if (span.day != null) "Nothing on this day." else "Nothing on these days.", side, style = Lab) }
         l.groupBy { it.date }.forEach { (d, rows) ->
             val out = rows.filter { it.spend }.sumOf { it.mine }
-            item { Split(dayName(d, today), if (out > 0) "−" + full(out) else "") }
-            item { ListCard {
+            item { Box(side) { Split(dayName(d, today), if (out > 0) "−" + full(out) else "") } }
+            item { Box(side) { ListCard {
                 rows.forEach { t ->
                     val time = if (t.minute >= 0) " · " + clock(t.minute) else ""
                     val sub = if (t.shares.isNotEmpty()) (listOf(t.cat to t.mine) + t.shares.toList()).joinToString(" · ") { (n, p) -> "$n ${plain(p)}" } + (if (t.note.isNotBlank()) " · " + t.note else "")
@@ -258,62 +282,30 @@ internal fun sign(t: Txn) = if (t.cat == "Transfer" || t.dir == 0) "" else if (t
                         else (if (t.cat == null) "Tap to sort" else t.cat) + " · " + (if (t.pair != 0L) "Your own accounts" else t.acct) + time + (if (t.note.isNotBlank()) " · " + t.note else "")
                     PayRow(t, sub, ask)
                 }
-            } }
+            } } }
         }
     }
 }
 
+/** One question: is more being spent than before? Tapping a week's bar shows that week instead. */
 @Composable private fun Trends(today: LocalDate, ask: (Ask) -> Unit) {
-    val all = Store.ledger.visible()
-    fun week(n: Int) = today.minusDays(7L * n + 6)..today.minusDays(7L * n)
-    val w = (3 downTo 0).map { n -> val l = all.filter { it.date in week(n) }; Triple(week(n).start, l.filter { it.cat == "Income" }.sumOf { it.mine }, l.filter { it.spend }.sumOf { it.mine }) }
-    val income = w.sumOf { it.second }; val spent = w.sumOf { it.third }
-    fun groups(n: Int) = all.filter { it.spend && it.date in week(n) }.groupBy { CATS[it.kind ?: UNSORTED]?.group ?: "Other" }.mapValues { (_, l) -> l.sumOf { it.mine } }
-    val went = all.filter { it.spend && it.date in week(0) }.groupBy { it.kind ?: UNSORTED }.mapValues { (_, l) -> l.sumOf { it.mine } }.toList().sortedByDescending { it.second }
-    val now = groups(0); val prev = groups(1); val had = all.any { it.date in week(1) }
-    HeroScreen("Trends", spent, "Spent in the last 4 weeks", listOf(Fig(whole(income), "Income"), Fig(minus(income - spent) + whole(income - spent), "Kept")), add = { ask(Ask.Add(false)) }, chart = { Weeks(w) }) {
-        if (went.isNotEmpty()) Box24(pad = 0.dp) {
-            Text("Where it went in 7 days", Modifier.padding(start = 20.dp, top = 20.dp, end = 20.dp), style = Title)
-            went.forEach { (cat, n) ->
-                Item({ CatIcon(cat) }, cat, null, 20.dp, below = {
-                    Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).background(Line, CircleShape)) { Box(Modifier.fillMaxWidth(n.toFloat() / went[0].second).height(4.dp).background(Meter, CircleShape)) }
-                }) { Text(whole(n), style = Amt) }
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-        Box24(pad = 0.dp) {
-            Text("Compared with last week", Modifier.padding(start = 20.dp, top = 20.dp, end = 20.dp), style = Title)
-            if (now.isEmpty()) Text("Nothing spent yet.", Modifier.padding(20.dp, 16.dp, 20.dp, 4.dp), style = Lab)
-            now.toList().sortedByDescending { it.second }.forEach { (g, n) ->
-                val d = n - (prev[g] ?: 0)
-                Item({ CatIcon(GROUP_ICON[g] ?: g) }, g, if (!had) "No data for last week" else if (prev[g] == null) "None last week" else if (d == 0L) "Same as last week" else "${if (d > 0) "Up" else "Down"} Nrs. ${full(d)}", 20.dp) { Text(full(n), style = Amt) }
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-        Foot("Loans and transfers are left out.")
-    }
-}
-
-/** Each week's start, money in and money out. */
-@Composable private fun Weeks(w: List<Triple<LocalDate, Long, Long>>) = Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-    val max = w.maxOf { maxOf(it.second, it.third) }.coerceAtLeast(1); val small = Sub.copy(color = OnBrand); val inn = OnBrand; val out = OnBrand.copy(alpha = 0.42f)
-    Row {
-        w.forEach { (d, a, b) ->
-            Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "Week from ${d.format(DM)}: in Nrs. ${whole(a)}, out Nrs. ${whole(b)}" }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.height(116.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
-                    listOf(a to inn, b to out).forEach { (n, col) ->
-                        Column(Modifier.width(30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (n > 0) Text(short(n), Modifier.wrapContentWidth(unbounded = true).padding(bottom = 2.dp), style = small, maxLines = 1, softWrap = false)
-                            Box(Modifier.fillMaxWidth().height(if (n == 0L) 0.dp else maxOf(2.dp, 96.dp * (n.toFloat() / max))).background(col, RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)))
-                        }
-                    }
-                }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(out)); Text(d.format(DM), Modifier.padding(top = 8.dp), style = small)
-            }
-        }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        listOf("In" to inn, "Out" to out).forEach { (l, col) -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(col, CircleShape)); Spacer(Modifier.width(6.dp)); Text(l, style = small) } }
+    var pick by rememberSaveable { mutableStateOf<Int?>(null) }; val at = pick ?: 3
+    val all = Store.ledger.visible(); val five = weeks(all, today, 5); val w = five.drop(1); val now = w[3] ?: 0; val last = w[2]; val had = w.filterNotNull()
+    fun kinds(ago: Long) = all.filter { it.spend && it.date > today.minusDays(ago + 7) && it.date <= today.minusDays(ago) }.groupBy { it.kind ?: UNSORTED }.mapValues { (_, l) -> l.sumOf { it.mine } }
+    val ago = 7L * (3 - at); val went = kinds(ago).toList().sortedByDescending { it.second }; val prev = five[at]; val before = kinds(ago + 7)
+    val dates = today.minusDays(ago + 6).format(DM) + " to " + today.minusDays(ago).format(DM)
+    HeroScreen("Trends", if (pick != null) w[at] ?: 0 else if (last == null) now else kotlin.math.abs(now - last), if (pick != null) "Spent from $dates" else if (last == null) "Spent this week" else if (now == last) "Same as last week" else (if (now > last) "More" else "Less") + " spent than last week",
+        listOf(Fig(whole(now), "This week"), Fig(last?.let(::whole) ?: "–", "Last week"), Fig(if (last == null) "–" else whole(had.sum() / had.size), "Usual week")), add = { ask(Ask.Add(false)) },
+        chart = { Spots(listOf("3 weeks ago", "2 weeks ago", "Last week", "This week").mapIndexed { i, l -> Spot(l, "$l, " + (w[i]?.let { "Nrs. ${whole(it)}" } ?: "no payments yet"), listOf((w[i] ?: 0) to if (i == at) DARK else SOFT), pick == i, if (w[i] == null) null else ({ pick = if (pick == i) null else i })) }) }) {
+        Split(if (at == 3) "Where it went this week" else "Where it went from $dates", "")
+        if (went.isEmpty()) Text(if (at == 3) "Nothing spent yet." else "Nothing spent that week.", Modifier.padding(horizontal = 16.dp), style = Lab)
+        else ListCard { went.forEach { (cat, n) ->
+            Item({ CatIcon(cat) }, cat, null, below = {
+                against(n, prev?.let { before[cat] ?: 0 }, if (at == 3) "last week" else "the week before")?.let { Text(it, style = Sub) }
+                Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).background(Line, CircleShape)) { Box(Modifier.fillMaxWidth(n.toFloat() / went[0].second).height(4.dp).background(Meter, CircleShape)) }
+            }) { Text(whole(n), style = Amt) }
+        } }
+        Foot("A week is 7 days, ending today. Loans and transfers are left out.")
     }
 }
 
@@ -322,7 +314,11 @@ internal fun sign(t: Txn) = if (t.cat == "Transfer" || t.dir == 0) "" else if (t
     val seen = Store.ledger.visible()
     val n = f.values.count { it != 0L }; val people = if (n == 1) "1 person" else "$n people"
     HeroScreen("Friends", kotlin.math.abs(net), if (n == 0) "Nobody owes anything" else (if (net < 0) "You owe overall" else "Owed to you overall") + ", across $people",
-        listOf(Fig(whole(f.values.filter { it > 0 }.sum()), "They owe you"), Fig(whole(-f.values.filter { it < 0 }.sum()), "You owe them")), add = { ask(Ask.Add(true)) }) {
+        listOf(Fig(whole(f.values.filter { it > 0 }.sum()), "They owe you"), Fig(whole(-f.values.filter { it < 0 }.sum()), "You owe them")), add = { ask(Ask.Add(true)) },
+        // Always five places, so one friend's bar isn't as wide as the screen.
+        chart = { Spots(top(f).map { (who, l) ->
+            Spot(who, l.joinToString(prefix = "$who: ") { (if (it > 0) "owes you" else "you owe") + " Nrs. ${whole(it)}" }, l.map { kotlin.math.abs(it) to if (it > 0) DARK else SOFT }, pick = if (who in f) ({ open(who) }) else null)
+        }.let { s -> s + List(5 - s.size) { Spot("", "", emptyList()) } }) }) {
         listOf("They owe you" to f.filter { it.value > 0 }, "You owe them" to f.filter { it.value < 0 }).forEach { (h, l) ->
             if (l.isNotEmpty()) {
                 Split(h, "")
@@ -342,7 +338,7 @@ internal fun sign(t: Txn) = if (t.cat == "Transfer" || t.dir == 0) "" else if (t
 @Composable private fun Friend(who: String, back: () -> Unit, ask: (Ask) -> Unit) {
     val l = Store.ledger.history(who); val owed = Store.ledger.friends()[who] ?: 0
     // The last entry was removed or moved to another friend.
-    if (l.isEmpty()) { LaunchedEffect(Unit) { back() }; return }
+    if (l.isEmpty()) { if (LocalFront.current) LaunchedEffect(Unit) { back() }; return }
     HeroScreen(who, kotlin.math.abs(owed), if (owed > 0) "$who owes you" else if (owed < 0) "You owe $who" else "All settled", back = back, add = { ask(Ask.Add(true, who)) }) {
         Split("History", "")
         ListCard {
@@ -369,8 +365,7 @@ internal fun update(c: Context, l: List<String>) {
     val out = Sync.outcomes; val todo = Store.ledger.unsorted(); val c = LocalContext.current; val own = Store.linked
     val pw = BuildConfig.PASSWORDS && Store.signsIn
     fun begin(l: List<String>) { if (reader) update(c, l) else go("setup") }
-    fun leave() { if (!Sync.running) out.clear(); go("home") }
-    BackHandler(onBack = ::leave)
+    fun leave() = go("home")
     Screen("Update accounts", back = ::leave) {
         if (!reader) Alert(R.drawable.visibility, "Screen reading is off", "Turn it on to update accounts") { go("setup") }
         if (own.isEmpty()) {
@@ -467,12 +462,21 @@ internal fun update(c: Context, l: List<String>) {
     Column { Btn("Save", enabled = p != null) { save(p!!); close() }; Btn("Cancel", false, onClick = close) }
 }
 
+/** Set while a closed panel slides down: what to call once it's gone. */
+private val LocalGone = compositionLocalOf<(() -> Unit)?> { null }
+
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable internal fun Bottom(close: () -> Unit, secret: Boolean = false, content: @Composable ColumnScope.() -> Unit) =
-    ModalBottomSheet(close, Modifier.statusBarsPadding(), sheetState = rememberModalBottomSheetState(true), containerColor = Card, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), scrimColor = Color(0x99000000), properties = ModalBottomSheetProperties(if (secret) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit),
+@Composable internal fun Bottom(close: () -> Unit, secret: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    val state = rememberModalBottomSheetState(true); val gone = LocalGone.current
+    ModalBottomSheet(close, Modifier.statusBarsPadding().graphicsLayer { alpha = if (gone != null && !state.isVisible) 0f else 1f }, sheetState = state, containerColor = Card, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), scrimColor = Color(0x99000000), properties = ModalBottomSheetProperties(if (secret) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit),
         dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 20.dp).size(32.dp, 4.dp).background(Outline, CircleShape)) }) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp), Arrangement.spacedBy(16.dp), content = content)
+        // The panel slides away behind the keyboard, then the keyboard goes, and only then the window. Hiding the keyboard sooner makes the panel jump, and
+        // closing the window with it still up makes both flicker.
+        val keys = LocalSoftwareKeyboardController.current; val ime = WindowInsets.ime; val density = LocalDensity.current
+        if (gone != null) LaunchedEffect(Unit) { try { state.hide(); keys?.hide(); withTimeoutOrNull(500) { snapshotFlow { ime.getBottom(density) }.first { it == 0 } } } finally { gone() } }
+        Column((if (gone != null) Modifier.still() else Modifier).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp), Arrangement.spacedBy(16.dp), content = content)
     }
+}
 
 @Composable private fun Sheet(a: Ask, today: LocalDate, set: (Ask?) -> Unit) {
     val id = when (a) { is Ask.One -> a.id; is Ask.Queue -> a.ids.getOrNull(a.at); else -> null }

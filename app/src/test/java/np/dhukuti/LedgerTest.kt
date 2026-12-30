@@ -271,7 +271,22 @@ class LedgerTest {
 
     @Test fun amounts() {
         assertEquals("1,23,456.78", full(12345678)); assertEquals("1,23,457", whole(12345678)); assertEquals("350", whole(35000)); assertEquals("0.05", full(-5))
-        assertEquals("5.2K", short(520000)); assertEquals("15K", short(1500000)); assertEquals("1.2L", short(12345678)); assertEquals("540", short(54000))
+    }
+
+    @Test fun trendsCompareWeeks() {
+        fun p(id: Long, ago: Long, rs: Long, cat: String = "Tea") = Txn(id, SID, today.minusDays(ago), 600, "Shop", "Shop", rs * 100, -1, cat = cat)
+        val l = listOf(p(1, 0, 50), p(2, 6, 30), p(3, 7, 40), p(4, 13, 5), p(5, 20, 900, "Lent"))
+        assertEquals("loans left out, and nothing for the week before the first payment", listOf(null, 0L, 4500L, 8000L), weeks(l, today))
+        assertEquals(listOf(null, null, null, null), weeks(emptyList(), today)); assertEquals("only today", listOf(null, null, null, 5000L), weeks(l.take(1), today))
+        assertEquals("35 more than last week", against(8000, 4500)); assertEquals("35 less than last week", against(4500, 8000)); assertEquals("None last week", against(1, 0)); assertEquals("Same as last week", against(5, 5)); assertNull(against(5, null)); assertEquals("None the week before", against(1, 0, "the week before"))
+    }
+
+    @Test fun friendsChartHasRoomForAnyNumber() {
+        assertEquals("settled friends are left out", listOf("B" to listOf(-900L), "A" to listOf(500L)), top(mapOf("A" to 500L, "B" to -900L, "C" to 0L)))
+        val five = ('A'..'E').associate { "$it" to 100L }; assertEquals(five.keys.toList(), top(five).map { it.first })
+        val l = top((1..40).associate { "F$it" to if (it % 2 == 0) it * 100L else it * -100L })
+        assertEquals(listOf("F40", "F39", "F38", "F37", "36 more"), l.map { it.first }); assertEquals("both ways, apart", listOf(34200L, -32400L), l.last().second)
+        assertTrue(top(emptyMap()).isEmpty())
     }
 
     @Test fun sanimaAdvertIsSkippedOnlyWhenItIsAllThereIs() {
