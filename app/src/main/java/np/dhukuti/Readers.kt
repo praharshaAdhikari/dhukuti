@@ -43,7 +43,7 @@ class ScreenReader : AccessibilityService() {
             missed = page.undated > 0
             if (page.rows.isEmpty() && page.extra.isEmpty()) return page
             val n = Store.add(page); if (Sync.running) Sync.fresh += n else fresh += n
-            Store.seen(acct, page.rows.minOfOrNull { it.date })
+            Store.seen(acct)
             return page
         } catch (x: Exception) { Log.e("Dhukuti", "could not read a $acct page", x); return null }
     }

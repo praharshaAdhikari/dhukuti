@@ -83,19 +83,17 @@ object Store {
         return new
     }
     /** Nobody has chosen between files and screen reading yet. Phones that already hold payments were reading the screen. */
-    val undecided get() = BuildConfig.CHOICE && "source" !in kv && ledger.rows.isEmpty()
+    val undecided get() = !BuildConfig.IMPORT_ONLY && "source" !in kv && ledger.rows.isEmpty()
     /** Payments come only from statement files. */
-    val importing get() = tick.let { BuildConfig.IMPORT_ONLY || undecided || BuildConfig.CHOICE && kv["source"] == "import" }
+    val importing get() = tick.let { BuildConfig.IMPORT_ONLY || undecided || kv["source"] == "import" }
     fun setImporting(on: Boolean) { put("source", if (on) "import" else "screen"); tick++ }
 
     /** The moment an account's imported statements reach. Payments after it are still to come. */
     fun upto(acct: String) = kv["upto.$acct"]?.let(LocalDateTime::parse)
 
-    /** Notes when an app's history was last read and how far back it went. */
-    fun seen(acct: String, oldest: LocalDate?) {
+    /** Notes when an app's history was last read. */
+    fun seen(acct: String) {
         put("read.$acct", LocalDateTime.now().withNano(0).toString())
-        val was = kv["back.$acct"]?.let(LocalDate::parse)
-        if (oldest != null && (was == null || oldest < was)) put("back.$acct", oldest.toString())
         tick++
     }
     fun lastRead(acct: String) = kv["read.$acct"]?.let(LocalDateTime::parse)
@@ -114,7 +112,6 @@ object Store {
     fun setKeep(acct: String, paisa: Long) { put("keep.$acct", "$paisa"); tick++ }
     /** Below zero when the account holds less than it has to. */
     fun free(acct: String) = balance(acct)?.minus(keep(acct))
-    fun readBackTo(acct: String) = kv["back.$acct"]?.let(LocalDate::parse)
 
     /** Saved passwords: the encrypted text, whose passwords it holds, and whether to use them. Only [Vault] can open it. */
     val vault get() = kv["vault"]

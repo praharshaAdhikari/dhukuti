@@ -15,9 +15,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 
-/** This build can read statement files. */
-val CAN_IMPORT = BuildConfig.IMPORT_ONLY || BuildConfig.CHOICE
-
 /** Importing takes both readers out of Android's lists, so nothing can start them until you choose screen reading again. */
 fun setImporting(c: Context, on: Boolean) {
     if (on) ScreenReader.live?.disableSelf()
@@ -53,7 +50,7 @@ fun setImporting(c: Context, on: Boolean) {
     Text("Android calls this an accessibility service. It's a powerful permission, so here is what Dhukuti does with it.", style = Name.copy(color = Ink2))
     Facts(Good, Triple(R.drawable.receipt_long, "Reads your payments", "Statements, history and balances"), Triple(R.drawable.sync, "Taps to reach your statement", "Only after you tap Start"))
     Split("What it never does", "")
-    Facts(Plain, Triple(R.drawable.payments_f, "Pay or send money", "It never enters a PIN or a code sent to you"), Triple(R.drawable.lock, "Save your passwords", "You sign in yourself"), Triple(R.drawable.visibility, "Read other apps", "Only the four payment apps"))
+    Facts(Plain, *listOfNotNull(Triple(R.drawable.payments_f, "Pay or send money", "It never enters a PIN or a code sent to you"), Triple(R.drawable.lock, "Save your passwords", "You sign in yourself").takeUnless { BuildConfig.PASSWORDS }, Triple(R.drawable.visibility, "Read other apps", "Only the four payment apps")).toTypedArray())
     Column { Btn("Agree and open Android settings", onClick = agree); Btn("Import statements instead", false, onClick = back) }
 }
 

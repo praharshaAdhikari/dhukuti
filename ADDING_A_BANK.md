@@ -142,7 +142,7 @@ These go with the import changes in the next part. A bank needs an entry in `APP
 | `Statement.kt` | A function that takes the file's bytes and returns a `Statement`, or null when it isn't this bank's file |
 | `Import.kt` | The bank and its kind of file in `IMPORTS`, and the page to open in `GuideSheet` |
 | `Pdf.kt` | `statement` picks the reader for a file. Add yours there, unless `bankFile` already reads it |
-| `src/friends/` and `src/store/AndroidManifest.xml` | The file's MIME type in both, so it can be shared to Dhukuti. Excel and PDF are there already |
+| `src/main/AndroidManifest.xml` | The file's MIME type, so it can be shared to Dhukuti. Excel and PDF are there already |
 | `Choice.kt` | The text that names the four apps |
 | `README.md` | The two import sections |
 

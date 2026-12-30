@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); take(intent) }
     /** Files shared from another app. Android copies them into the clip data for one file and for many. */
     private fun take(i: Intent) {
-        if (!CAN_IMPORT || i.action != Intent.ACTION_SEND && i.action != Intent.ACTION_SEND_MULTIPLE) return
+        if (i.action != Intent.ACTION_SEND && i.action != Intent.ACTION_SEND_MULTIPLE) return
         i.clipData?.let { l -> Import.shared = (0 until l.itemCount).mapNotNull { l.getItemAt(it).uri }.filter { it.scheme == "content" } }
     }
 }
@@ -100,7 +100,7 @@ private fun autostart(c: Context) = runCatching {
 private fun typed(s: String) = s.trim().takeIf { Regex("""[\d,]{1,12}(\.\d{1,2})?""").matches(it) }?.let(::paisa)
 
 /** What the sheet is doing: sorting one payment, working through the unsorted ones, or adding by hand. */
-private sealed interface Ask { data class One(val id: Long, val split: Boolean = false) : Ask; data class Queue(val ids: List<Long>, val at: Int = 0, val notes: Boolean = false) : Ask; data class Add(val friends: Boolean, val friend: String = "") : Ask; data class Balance(val acct: String) : Ask; data class Keep(val acct: String) : Ask; data class Login(val acct: String) : Ask; data class Guide(val acct: String) : Ask; data object Stop : Ask }
+private sealed interface Ask { data class One(val id: Long, val split: Boolean = false) : Ask; data class Queue(val ids: List<Long>, val at: Int = 0, val notes: Boolean = false) : Ask; data class Add(val friends: Boolean, val friend: String = "") : Ask; data class Balance(val acct: String) : Ask; data class Keep(val acct: String) : Ask; data class Login(val acct: String) : Ask; data class Guide(val acct: String) : Ask; data object Stop : Ask; data object Wipe : Ask }
 
 @Composable private fun Main(resumed: Int, start: String?) {
     val c = LocalContext.current
@@ -108,7 +108,7 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
     val bell = remember(resumed) { on(c, "enabled_notification_listeners", EsewaListener::class.java) }
     val auto = remember(resumed) { autostart(c) }
     val today = remember(resumed, Store.tick) { LocalDate.now() }
-    var tab by rememberSaveable { mutableStateOf(start?.takeIf { it != "ask" && it != "split" } ?: if (Store.undecided || !BuildConfig.CHOICE && Store.ledger.rows.isEmpty()) "setup" else "home") }
+    var tab by rememberSaveable { mutableStateOf(start?.takeIf { it != "ask" && it != "split" } ?: if (Store.undecided || BuildConfig.IMPORT_ONLY && Store.ledger.rows.isEmpty()) "setup" else "home") }
     // Where Back leads from the pages that both Home and Settings open.
     var up by rememberSaveable { mutableStateOf("home") }
     var ask by remember { mutableStateOf<Ask?>(when (start) { "ask" -> Ask.Queue(Store.ledger.unsorted().map { it.id }); "split" -> Ask.One(Store.ledger.visible().first { it.shares.isNotEmpty() }.id, true); else -> if (Store.askNotes) Ask.Queue(Store.noteless(), notes = true) else null }) }
@@ -144,14 +144,13 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
                     "source" -> Source({ tab = "setup" }) { if (it) ask = Ask.Stop else tab = "terms" }
                     else -> if (BuildConfig.IMPORT_ONLY || tab == "first") ImportFirst(today, choose, { ask = Ask.Guide(it) }) { tab = "home" }
                     else if (Store.undecided) Choose { if (it) { setImporting(c, true); tab = "first" } else tab = "terms" }
-                    else if (BuildConfig.CHOICE) SettingsPage(today, reader, bell, auto, { tab = "home" }, { up = "setup"; tab = it }) { ask = Ask.Guide(ESEWA) }
-                    else Setup(today, reader, bell, auto) { tab = "home" }
+                    else SettingsPage(today, reader, bell, auto, { tab = "home" }, { up = "setup"; tab = it }) { ask = Ask.Guide(ESEWA) }
                 }
             }
         }
         if (tab !in listOf("setup", "first", "terms", "source")) Tabs(tab) { tab = it } else Spacer(Modifier.navigationBarsPadding())
     }
-    ask?.let { a -> key(a) { when (a) { is Ask.Balance -> BalanceSheet(a.acct) { ask = null }; is Ask.Keep -> KeepSheet(a.acct) { ask = null }; is Ask.Guide -> GuideSheet(a.acct) { ask = null }; is Ask.Stop -> StopSheet({ ask = null }) { setImporting(c, true); ask = null; tab = "setup" }; is Ask.Login -> if (BuildConfig.PASSWORDS) LoginSheet(a.acct) { ask = null }; else -> Sheet(a, today) { ask = it } } } }
+    ask?.let { a -> key(a) { when (a) { is Ask.Balance -> BalanceSheet(a.acct) { ask = null }; is Ask.Keep -> KeepSheet(a.acct) { ask = null }; is Ask.Guide -> GuideSheet(a.acct) { ask = null }; is Ask.Stop -> StopSheet({ ask = null }) { setImporting(c, true); ask = null; tab = "setup" }; is Ask.Login -> if (BuildConfig.PASSWORDS) LoginSheet(a.acct) { ask = null }; is Ask.Wipe -> if (BuildConfig.PASSWORDS) WipeSheet { ask = null }; else -> Sheet(a, today) { ask = it } } } }
 }
 
 @Composable private fun Tabs(now: String, go: (String) -> Unit) = Row(Modifier.fillMaxWidth().background(Card).navigationBarsPadding().padding(horizontal = 8.dp, vertical = 12.dp)) {
@@ -380,8 +379,8 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
         ListCard {
             APPS.values.forEach { a ->
                 val o = out[a]; val edit = o == null && pw && a in CAN_SIGN_IN
-                // Settings has no list of apps in this build, so this one opens them and says what was skipped.
-                val opens = BuildConfig.CHOICE && o == null; val skipped = opens && Store.lastRead(a) != null && Store.ledger.gaps(a) > 0
+                // Settings has no list of apps, so this one opens them and says what was skipped.
+                val opens = o == null; val skipped = opens && Store.lastRead(a) != null && Store.ledger.gaps(a) > 0
                 val sub = o?.text ?: (if (!pw) null else if (!edit) "Fingerprint only, its PIN also pays" else if (a !in has) "No password, waits for your fingerprint" else if (Store.bad(a)) "Didn't sign in last time. Enter it again" else "Password saved") ?: (if (skipped) "Payments skipped. Tap and scroll slowly" else null) ?: Store.lastRead(a)?.let { lastRead(it, today) } ?: "Not read yet"
                 Item({ if (o == null) Disc(Line) { Text(a.take(1), style = Title) } else { val p = if (o.ok) Good else CATS.getValue(UNSORTED).let { it.bg to it.fg }; Disc(p.first) { Ic(if (o.ok) R.drawable.check else R.drawable.warning, p.second, 20.dp) } } },
                     a, sub, onClick = if (edit) ({ ask(Ask.Login(a)) }) else if (o != null && !o.ok && reader) ({ begin(listOf(a)) }) else if (opens) ({ openApp(c, a) }) else null) { if (edit || opens || o != null && !o.ok) Ic(R.drawable.chevron_right) }
@@ -390,8 +389,8 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
         if (out.isEmpty()) {
             Column {
                 Btn("Start", enabled = reader) { begin(APPS.values.toList()) }
-                if (BuildConfig.CHOICE) Btn("Import statements instead", false) { go("import") }
-                if (has.isNotEmpty()) Btn("Turn off and delete passwords", false, color = Bad) { Vault.clear(); Store.setSignsIn(false) }
+                Btn("Import statements instead", false) { go("import") }
+                if (has.isNotEmpty()) Btn("Turn off and delete passwords", false, color = Bad) { ask(Ask.Wipe) }
             }
             if (has.isEmpty()) Foot("Dhukuti opens each app and waits for your fingerprint. Keep the phone unlocked.")
         } else Column {
@@ -426,6 +425,12 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
         trailingIcon = { IconBtn(if (show) R.drawable.visibility_off else R.drawable.visibility, if (show) "Hide password" else "Show password") { show = !show } }, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password))
     Text("Without one, we wait for your fingerprint", style = Sub)
     Column { Btn("Save", enabled = v.isNotEmpty()) { Vault.save(c, acct, v, close) }; Btn("Cancel", false, onClick = close) }
+}
+
+@Composable private fun WipeSheet(close: () -> Unit) = Bottom(close) {
+    Text("Delete saved passwords?", style = Head)
+    Text("This deletes every saved password: ${Store.vaultHas.joinToString(", ")}. They can't be brought back, so you'd have to enter them again. Dhukuti will wait for your fingerprint in each app instead.", style = Lab)
+    Column { Btn("Cancel", onClick = close); Btn("Delete passwords", false, color = Bad) { Vault.clear(); Store.setSignsIn(false); close() } }
 }
 
 @Composable private fun Accounts(today: LocalDate, back: () -> Unit, ask: (Ask) -> Unit) {
@@ -469,38 +474,6 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
         dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 20.dp).size(32.dp, 4.dp).background(Outline, CircleShape)) }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 16.dp), Arrangement.spacedBy(20.dp), content = content)
     }
-
-@Composable private fun Setup(today: LocalDate, reader: Boolean, bell: Boolean, auto: Boolean, done: () -> Unit) {
-    val c = LocalContext.current
-    fun open(i: Intent) = openPage(c, i)
-    Screen("Set up Dhukuti") {
-        Text("Dhukuti reads payments from eSewa, Siddhartha, Nabil and Global IME. Everything stays on this phone.", style = Name.copy(color = Ink2))
-        ListCard {
-            @Composable fun row(icon: Int, n: String, s: String, on: Boolean, label: String, go: () -> Unit) =
-                Item({ val p = if (on) Good else Info; Disc(p.first) { Ic(if (on) R.drawable.check else icon, p.second, 20.dp) } }, n, s, minH = 80.dp) { if (on) Text("On", style = Lab) else Chip(label, false, 16.dp, Pri, onClick = go) }
-            row(R.drawable.visibility, "Read bank screens", "Only statements, payment history and balances", reader, "Turn on") { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-            row(R.drawable.notifications, "eSewa notifications", "Saves payments as they happen", bell, "Turn on") { open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-            if (Build.MANUFACTURER.equals("Xiaomi", true)) row(R.drawable.bolt, "Keep running", if (auto) "Autostart is on, so Xiaomi won't stop it" else "Turn on Autostart so Xiaomi doesn't stop it", auto, "Open") {
-                openAutostart(c)
-            }
-        }
-        Split("Get your last 7 days", "")
-        ListCard {
-            APPS.forEach { (pkg, a) ->
-                val at = Store.lastRead(a); val gaps = Store.ledger.gaps(a); val ok = at != null && gaps == 0
-                val how = when (a) { ESEWA -> "Open Statement and scroll down"; GIME -> "Open View Statement and scroll down"; else -> "Open Full Statement, then 7 Days, and scroll down" }
-                val sub = when {
-                    at == null -> how
-                    gaps > 0 -> "Some payments were skipped. Scroll through it again, slowly"
-                    else -> "Read ${dayName(at.toLocalDate(), today).replaceFirstChar(Char::lowercase)}, ${clock(at.hour * 60 + at.minute)}" + (Store.readBackTo(a)?.let { ", back to ${it.format(DM)}" } ?: "")
-                }
-                Item({ val p = if (ok) Good else Plain; Disc(p.first) { if (ok) Ic(R.drawable.check, p.second, 20.dp) else Text(a.take(1), style = Title.copy(color = p.second)) } }, a, sub,
-                    onClick = { c.packageManager.getLaunchIntentForPackage(pkg)?.let { open(it) } ?: Toast.makeText(c, "$a is not installed", Toast.LENGTH_SHORT).show() }) { Ic(R.drawable.chevron_right) }
-            }
-        }
-        Btn("Done", onClick = done)
-    }
-}
 
 @Composable private fun Sheet(a: Ask, today: LocalDate, set: (Ask?) -> Unit) {
     val id = when (a) { is Ask.One -> a.id; is Ask.Queue -> a.ids.getOrNull(a.at); else -> null }

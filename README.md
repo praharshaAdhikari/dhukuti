@@ -107,7 +107,7 @@ Nabil answers an early tap with an error page, so a button there must have been 
 
 ## Import or screen reading
 
-The version for other people asks on first open how it should get your payments. You can change it later under **Settings**, then **Payment source**, and your saved payments stay.
+On first open, Dhukuti asks how it should get your payments. You can change it later under **Settings**, then **Payment source**, and your saved payments stay.
 
 | | Import statements | Read my screen |
 |---|---|---|
@@ -177,9 +177,9 @@ The release build is the real app. It is signed with the computer's debug key, w
 
 ### First run
 
-The version from the releases starts by asking you to [choose](#import-or-screen-reading). For your own release build:
+Dhukuti starts by asking you to [choose](#import-or-screen-reading). For screen reading:
 
-1. Tap the logo on Home to open **Set up Dhukuti**.
+1. Choose **Read my screen**. Tapping the logo on Home opens Settings again later.
 2. Turn on **Read bank screens** and **eSewa notifications**. For an app installed from a file, Android may first ask you to allow restricted settings in its app info.
 3. On a Xiaomi phone, turn on **Autostart** so the reader isn't stopped.
 4. Tap the update button on Home, then **Start**.
