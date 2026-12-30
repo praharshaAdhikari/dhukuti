@@ -1,6 +1,7 @@
 package np.dhukuti
 
 import android.content.Context
+import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
 import android.security.keystore.KeyGenParameterSpec
@@ -37,7 +38,8 @@ object Vault {
     fun save(c: Context, acct: String, password: String, done: () -> Unit) {
         require(acct in CAN_SIGN_IN)
         fun put(old: Map<String, String>) = try { write(old + (acct to password)); Store.setBad(acct, false); done() } catch (x: Exception) { say(c, "Couldn't save it. Add a fingerprint to this phone first.") }
-        if (Store.vault == null) put(emptyMap()) else open(c, "Save $acct password", ::put)
+        // Locking needs no fingerprint, so the first password has to ask for one itself.
+        if (Store.vault == null) touch(c, "Save $acct password", null) { put(emptyMap()) } else open(c, "Save $acct password", ::put)
     }
 
     private fun write(all: Map<String, String>) {
@@ -62,17 +64,23 @@ object Vault {
         val chip = try { Cipher.getInstance(RSA).apply { init(Cipher.DECRYPT_MODE, keys().getKey(KEY, null)!!, OAEP) } }
             catch (x: KeyPermanentlyInvalidatedException) { clear(); return say(c, "This phone's fingerprints changed, so the saved passwords were deleted. Add them again.") }
             catch (x: Exception) { clear(); return say(c, "The saved passwords can't be opened any more, so they were deleted. Add them again.") }
-        BiometricPrompt.Builder(c).setTitle(title).setNegativeButton("Cancel", c.mainExecutor) { _, _ -> }.build()
-            .authenticate(BiometricPrompt.CryptoObject(chip), CancellationSignal(), c.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult) {
-                    val all = try {
-                        val once = SecretKeySpec(r.cryptoObject.cipher!!.doFinal(key), "AES")
-                        val o = JSONObject(String(Cipher.getInstance(AES).apply { init(Cipher.DECRYPT_MODE, once, GCMParameterSpec(128, iv)) }.doFinal(text)))
-                        o.keys().asSequence().associateWith(o::getString)
-                    } catch (x: Exception) { return say(c, "Couldn't open the saved passwords. Try again.") }
-                    done(all)
-                }
-                override fun onAuthenticationError(code: Int, s: CharSequence) { if (code != BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED && code != BiometricPrompt.BIOMETRIC_ERROR_CANCELED) say(c, s.toString()) }
-            })
+        touch(c, title, chip) {
+            val all = try {
+                val once = SecretKeySpec(chip.doFinal(key), "AES")
+                val o = JSONObject(String(Cipher.getInstance(AES).apply { init(Cipher.DECRYPT_MODE, once, GCMParameterSpec(128, iv)) }.doFinal(text)))
+                o.keys().asSequence().associateWith(o::getString)
+            } catch (x: Exception) { return@touch say(c, "Couldn't open the saved passwords. Try again.") }
+            done(all)
+        }
+    }
+
+    /** One fingerprint. It also lets [chip] be used once, when there is one. */
+    private fun touch(c: Context, title: String, chip: Cipher?, done: () -> Unit) {
+        val prompt = BiometricPrompt.Builder(c).setTitle(title).setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG).setNegativeButton("Cancel", c.mainExecutor) { _, _ -> }.build()
+        val then = object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult) = done()
+            override fun onAuthenticationError(code: Int, s: CharSequence) { if (code != BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED && code != BiometricPrompt.BIOMETRIC_ERROR_CANCELED) say(c, s.toString()) }
+        }
+        if (chip == null) prompt.authenticate(CancellationSignal(), c.mainExecutor, then) else prompt.authenticate(BiometricPrompt.CryptoObject(chip), CancellationSignal(), c.mainExecutor, then)
     }
 }

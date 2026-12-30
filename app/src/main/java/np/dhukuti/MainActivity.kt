@@ -490,6 +490,7 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
     val p = typed(amount) ?: 0
     val shares = remember { mutableStateListOf<Pair<String, String>>().apply { t?.shares?.forEach { (n, x) -> add(n to plain(x).replace(",", "")) } } }
     var split by remember { mutableStateOf((a as? Ask.One)?.split == true) }
+    val splits = canSplit(t?.dir ?: -1, pick) && (a as? Ask.Add)?.friends != true; val total = t?.paisa ?: p
     val loan = pick in FRIEND; val must = (a as? Ask.Queue)?.notes == true && pick in LOAN
     // Null until chosen; blank is money you borrowed, which is the natural guess when you owe them.
     var what by remember { mutableStateOf(t?.takeIf { it.cat == "Paid back" }?.what) }
@@ -505,16 +506,25 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
             Text(title(t), style = Lab)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { Money(plain(t.paisa), if (t.paisa >= 1_000_000) num(36, 56) else num(48, 56), 20, 6.dp) }
-                if (!split && t.dir < 0 && !loan && pick != "Transfer") Chip("Split", shares.isNotEmpty(), 16.dp, Pri, R.drawable.group) { split = true }
+                if (!split && splits) Chip("Split", shares.isNotEmpty(), 16.dp, Pri, R.drawable.group) { split = true }
             }
             Text(dayName(t.date, today) + (if (t.minute >= 0) ", " + clock(t.minute) else "") + " · " + t.acct + (if (t.dir > 0) " · Money in" else "") + ((a as? Ask.Queue)?.takeIf { it.ids.size > 1 }?.let { " · ${it.at + 1} of ${it.ids.size}" } ?: ""), style = Sub)
             if (t.notif && t.dir == 0) Text(t.raw, Modifier.padding(top = 12.dp), style = Lab)
         } else {
-            Text(if ((a as Ask.Add).friends) "Add a loan" else "Add a cash payment", style = Head)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if ((a as Ask.Add).friends) "Add a loan" else "Add a cash payment", Modifier.weight(1f), style = Head)
+                if (!split && splits) Chip("Split", shares.isNotEmpty(), 16.dp, Pri, R.drawable.group) { split = true }
+            }
             Field(amount, { amount = it }, "Amount in Nrs.", KeyboardType.Decimal)
-            if (!a.friends) Field(name, { name = it }, "Where or what for")
+            if (!(a as Ask.Add).friends) Field(name, { name = it }, "Where or what for")
         }
-        if (split && t != null) { SplitPart(t, pick, shares, { split = false }) { Store.sort(t.id, pick!!, note.trim(), "", keep, it); next() }; return@Bottom }
+        if (split) {
+            SplitPart(total, pick, shares, { split = false }) {
+                if (t != null) Store.sort(t.id, pick!!, note.trim(), "", keep, it) else Store.addByHand(name.trim().ifBlank { pick!! }, p, pick!!, note.trim(), "", shares = it)
+                next()
+            }
+            return@Bottom
+        }
         if (paid) {
             val to = who()
             PaidPart(to, what ?: if ((Store.ledger.friends()[to] ?: 0) < 0) "" else null, { what = it }, note, { note = it }, t != null && !edit || p > 0, { paid = false }) { w ->
@@ -548,12 +558,14 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
             Switch(keep, { keep = it }, Modifier.semantics { contentDescription = "Remember for this shop" })
         }
         Column {
-            val parts = shares.mapNotNull { (n, s) -> typed(s)?.takeIf { it > 0 }?.let { n to it } }.toMap()
+            val parts = shares.mapNotNull { (n, s) -> typed(s)?.takeIf { it > 0 }?.let { n to it } }.toMap().takeIf { splits }.orEmpty()
+            val over = parts.values.sum() > total
+            if (over) Text(tooMuch(total), Modifier.padding(bottom = 12.dp), style = Sub.copy(color = Bad))
             if (pick == "Paid back") Btn("Next", enabled = friend.isNotBlank()) { paid = true }
-            else Btn("Save", enabled = pick != null && (!loan || friend.isNotBlank()) && (!must || note.isNotBlank()) && (t != null && !edit || p > 0)) {
+            else Btn("Save", enabled = pick != null && (!loan || friend.isNotBlank()) && (!must || note.isNotBlank()) && (t != null && !edit || p > 0) && !over) {
                 val who = if (loan) who() else ""
                 if (edit) Store.edit(t!!.id, p, pick!!, note.trim(), who)
-                else if (t != null) Store.sort(t.id, pick!!, note.trim(), who, keep && !loan, if (t.dir < 0 && !loan && pick != "Transfer") parts else emptyMap()) else Store.addByHand(name.trim().ifBlank { if (loan) who else pick!! }, p, pick!!, note.trim(), who)
+                else if (t != null) Store.sort(t.id, pick!!, note.trim(), who, keep && !loan, parts) else Store.addByHand(name.trim().ifBlank { if (loan) who else pick!! }, p, pick!!, note.trim(), who, shares = parts)
                 next()
             }
             if (t != null && (t.notif || t.acct == CASH)) Btn(if (t.acct != CASH) "Not a payment" else if (sure) "Tap again to remove" else "Remove", false) { if (t.acct == CASH && !sure) sure = true else { Store.sort(t.id, IGNORED); next() } }
@@ -578,14 +590,16 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
     Column { Btn("Save", enabled = ready && what != null) { save(what!!) }; Btn("Back", false, onClick = back) }
 }
 
+private fun tooMuch(total: Long) = "The shares add up to more than Nrs. ${plain(total)}."
+
 /** Friends' shares are typed in; yours is whatever is left. */
 @OptIn(ExperimentalLayoutApi::class)
-@Composable private fun SplitPart(t: Txn, pick: String?, shares: SnapshotStateList<Pair<String, String>>, back: () -> Unit, save: (Map<String, Long>) -> Unit) {
+@Composable private fun SplitPart(total: Long, pick: String?, shares: SnapshotStateList<Pair<String, String>>, back: () -> Unit, save: (Map<String, Long>) -> Unit) {
     var naming by remember { mutableStateOf(false) }; var name by remember { mutableStateOf("") }
     val known = Store.ledger.friends().keys
     fun add(n: String) { val x = n.trim(); if (x.isNotEmpty() && shares.none { it.first.equals(x, true) }) shares.add((known.firstOrNull { it.equals(x, true) } ?: x) to ""); naming = false; name = "" }
     val wrong = shares.any { it.second.isNotBlank() && typed(it.second) == null }
-    val left = t.paisa - shares.sumOf { typed(it.second) ?: 0 }
+    val left = total - shares.sumOf { typed(it.second) ?: 0 }
     Column {
         Item({ CatIcon(pick ?: UNSORTED) }, "You", pick ?: "Choose a category", 0.dp, onClick = back) { Text((if (left < 0) "−" else "") + plain(kotlin.math.abs(left)), Modifier.padding(end = 16.dp), style = Amt.copy(color = if (left < 0) Bad else Ink)) }
         shares.forEachIndexed { i, (n, s) ->
@@ -599,10 +613,10 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
         Chip("Add friend", false, 16.dp, Pri, R.drawable.add) { naming = true }
         known.filter { k -> shares.none { it.first == k } }.forEach { Chip(it, false, 16.dp) { add(it) } }
     }
-    val bad = if (wrong) "Enter the shares as amounts, like 150 or 150.50." else if (left < 0) "The shares add up to more than Nrs. ${plain(t.paisa)}." else null
-    Text(bad ?: "Your spending counts Nrs. ${plain(left)}. Friends owe you Nrs. ${plain(t.paisa - left)}.", style = Sub.copy(color = if (bad != null) Bad else Ink3))
+    val bad = if (wrong) "Enter the shares as amounts, like 150 or 150.50." else if (left < 0) tooMuch(total) else null
+    Text(bad ?: "Your spending counts Nrs. ${plain(left)}. Friends owe you Nrs. ${plain(total - left)}.", style = Sub.copy(color = if (bad != null) Bad else Ink3))
     Column {
-        Btn("Save", enabled = bad == null && pick != null && name.isBlank()) { save(shares.mapNotNull { (n, s) -> typed(s)?.takeIf { it > 0 }?.let { n to it } }.toMap()) }
+        Btn("Save", enabled = total > 0 && bad == null && pick != null && name.isBlank()) { save(shares.mapNotNull { (n, s) -> typed(s)?.takeIf { it > 0 }?.let { n to it } }.toMap()) }
         Btn("Back", false, onClick = back)
     }
 }

@@ -130,9 +130,10 @@ object Store {
 
     fun edit(id: Long, paisa: Long, cat: String, note: String, friend: String, what: String = "") { ledger.edit(id, paisa, cat, note, friend, what); save() }
 
-    fun addByHand(name: String, paisa: Long, cat: String, note: String, friend: String, what: String = "") {
+    fun addByHand(name: String, paisa: Long, cat: String, note: String, friend: String, what: String = "", shares: Map<String, Long> = emptyMap()) {
+        require(shares.values.all { it > 0 } && shares.values.sum() <= paisa) { "shares do not fit the payment" }
         val now = LocalDateTime.now(); val id = ledger.nextId()
-        ledger.rows[id] = Txn(id, CASH, now.toLocalDate(), now.hour * 60 + now.minute, name, name, paisa, if (cat in COMING_IN) 1 else -1, cat = cat, note = note, friend = friend, locked = true, what = what)
+        ledger.rows[id] = Txn(id, CASH, now.toLocalDate(), now.hour * 60 + now.minute, name, name, paisa, if (cat in COMING_IN) 1 else -1, cat = cat, note = note, friend = friend, locked = true, shares = shares, what = what)
         save()
     }
 

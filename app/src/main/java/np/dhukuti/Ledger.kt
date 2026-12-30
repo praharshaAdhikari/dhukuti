@@ -33,6 +33,8 @@ val LOAN = listOf("Lent", "Borrowed")
 /** Offers and mistaken entries. Kept, so the same notification is not added again, but never shown or counted. */
 const val IGNORED = "Not a payment"
 val COMING_IN = listOf("Income", "Got back", "Borrowed")
+/** Only money you spend can be shared out. A [dir] of 0 is a payment whose screen did not say. */
+fun canSplit(dir: Int, cat: String?) = dir <= 0 && cat !in FRIEND && cat !in COMING_IN && cat != "Transfer"
 fun shopKey(s: String) = s.lowercase().filter(Char::isLetterOrDigit)
 
 private val WORDS = listOf(

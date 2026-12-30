@@ -200,6 +200,15 @@ class LedgerTest {
         assertEquals(2, l.rows.values.count { it.cat == "Transfer" }); assertEquals(3, l.visible().size)
     }
 
+    @Test fun onlySpendingCanBeSplit() {
+        for (c in listOf(null, "Snacks", "Other")) assertTrue(canSplit(-1, c))
+        for (c in FRIEND + COMING_IN + "Transfer") assertFalse(c, canSplit(-1, c))
+        assertFalse("money in", canSplit(1, null))
+        val l = Ledger(listOf(Txn(1, ESEWA, today, 600, "Momo House", "Momo House", 60000, 0)))
+        assertTrue("the screen did not say which way", canSplit(0, "Snacks")); l.sort(1, "Snacks", "", "", false, mapOf("Hari" to 15000L))
+        assertEquals(45000L, l.rows.getValue(1).mine); assertEquals(mapOf("Hari" to 15000L), l.friends())
+    }
+
     private fun tap(acct: String, days: Int, used: Map<String, Int>, vararg p: Part) = nextTap(acct, p.toList(), days, used)?.let { (x, _) -> x.text.ifEmpty { "#" + x.id } }
     private fun b(text: String, id: String = "") = Part(text, id, true)
 
