@@ -95,7 +95,8 @@ class MainActivity : ComponentActivity() {
 internal fun openPage(c: Context, vararg i: Intent) { if (i.none { runCatching { c.startActivity(it) }.isSuccess }) Toast.makeText(c, "Could not open that page", Toast.LENGTH_SHORT).show() }
 internal fun openAutostart(c: Context) = openPage(c, Intent().setComponent(ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")), Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}")))
 internal fun openApp(c: Context, acct: String) = c.packageManager.getLaunchIntentForPackage(APPS.entries.first { it.value == acct }.key)?.let { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } ?: Toast.makeText(c, "$acct is not installed", Toast.LENGTH_SHORT).show()
-internal fun lastRead(it: LocalDateTime, today: LocalDate) = "Last read ${dayName(it.toLocalDate(), today).replaceFirstChar(Char::lowercase)}, ${clock(it.hour * 60 + it.minute)}"
+/** When the most recent of these accounts was read. */
+internal fun lastRead(l: List<String>, today: LocalDate) = l.mapNotNull(Store::lastRead).maxOrNull()?.let { "Updated ${dayName(it.toLocalDate(), today).replaceFirstChar(Char::lowercase)}, ${clock(it.hour * 60 + it.minute)}" } ?: "Not updated yet"
 
 private fun on(c: Context, setting: String, service: Class<*>) =
     Settings.Secure.getString(c.contentResolver, setting).orEmpty().split(":").any { ComponentName.unflattenFromString(it) == ComponentName(c, service) }
@@ -109,7 +110,7 @@ private fun autostart(c: Context) = runCatching {
 private fun typed(s: String) = s.trim().takeIf { Regex("""[\d,]{1,12}(\.\d{1,2})?""").matches(it) }?.let(::paisa)
 
 /** What the sheet is doing: sorting one payment, working through the unsorted ones, or adding by hand. */
-private sealed interface Ask { data class One(val id: Long, val split: Boolean = false) : Ask; data class Queue(val ids: List<Long>, val at: Int = 0, val notes: Boolean = false) : Ask; data class Add(val friends: Boolean, val friend: String = "") : Ask; data class Balance(val acct: String) : Ask; data class Keep(val acct: String) : Ask; data class Login(val acct: String) : Ask; data class Guide(val acct: String) : Ask; data object Stop : Ask; data object Wipe : Ask }
+private sealed interface Ask { data class One(val id: Long, val split: Boolean = false) : Ask; data class Queue(val ids: List<Long>, val at: Int = 0, val notes: Boolean = false) : Ask; data class Add(val friends: Boolean, val friend: String = "") : Ask; data class Balance(val acct: String) : Ask; data class Keep(val acct: String) : Ask; data class Login(val acct: String) : Ask; data class Guide(val acct: String) : Ask; data class Account(val acct: String) : Ask; data object SignIn : Ask; data object Stop : Ask; data object Wipe : Ask }
 
 @Composable private fun Main(resumed: Int, start: String?) {
     val c = LocalContext.current
@@ -124,6 +125,9 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
     LaunchedEffect(Unit) { Store.askNotes = false }
     var who by rememberSaveable { mutableStateOf("") }
     var file by rememberSaveable { mutableIntStateOf(0) }
+    // Whose password is asked for once the warning is accepted.
+    var first by rememberSaveable { mutableStateOf(SID) }
+    fun warn(acct: String) { first = acct; ask = null; tab = "danger" }
     val scope = rememberCoroutineScope()
     fun open(l: List<Uri>) { if (l.isNotEmpty()) scope.launch { Import.open(c, l); ask = null; tab = "check" } }
     // Any kind of file can be chosen: file managers label old Excel files in different ways, and a wrong one gets a clear answer.
@@ -132,7 +136,7 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
     LaunchedEffect(Import.shared) { val l = Import.shared; if (l.isNotEmpty()) { Import.shared = emptyList(); open(l) } }
     // Android closed the app in between, so the chosen files are gone.
     if (tab in listOf("check", "rows", "done") && Import.files.isEmpty()) tab = "import"
-    BackHandler(tab != "home") { tab = when (tab) { "friend" -> "friends"; "danger" -> "sync"; "rows" -> "check"; "check" -> "import"; "sync", "import" -> up; "source" -> "setup"; "terms" -> if (Store.undecided) "setup" else "source"; "first" -> "setup"; else -> "home" } }
+    BackHandler(tab != "home") { tab = when (tab) { "friend" -> "friends"; "danger", "link" -> "sync"; "rows" -> "check"; "check" -> "import"; "sync", "import" -> up; "source" -> "setup"; "terms" -> if (Store.undecided) "setup" else "source"; "first" -> "setup"; else -> "home" } }
     Column(Modifier.fillMaxSize().background(Bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         Box(Modifier.weight(1f)) {
             key(tab) {
@@ -143,8 +147,9 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
                     "friends" -> Friends({ who = it; tab = "friend" }) { ask = it }
                     "friend" -> Friend(who, { tab = "friends" }) { ask = it }
                     "sync" -> Update(today, reader, { tab = if (it == "home") up else it }) { ask = it }
-                    "danger" -> if (BuildConfig.PASSWORDS) Danger({ tab = "sync" }) { Store.setSignsIn(true); tab = "sync"; ask = Ask.Login(SID) }
-                    "accounts" -> Accounts(today, { tab = "home" }) { ask = it }
+                    "danger" -> if (BuildConfig.PASSWORDS) Danger({ tab = "sync" }) { Store.setSignsIn(true); tab = "sync"; ask = Ask.Login(first) }
+                    "link" -> LinkPage({ tab = "sync" }) { ask = Ask.Account(it) }
+                    "accounts" -> Accounts(today, { tab = "home" }, { up = "home"; tab = "link" }) { ask = it }
                     "import" -> ImportAgain(today, { tab = up }, choose) { ask = Ask.Guide(it) }
                     "check" -> ImportCheck({ tab = "import" }, choose, { file = it; tab = "rows" }) { Import.save(); tab = if (Import.added.isEmpty()) "home" else "done" }
                     "rows" -> Import.files.getOrNull(file)?.takeIf { it.stmt != null }?.let { ImportRows(it, today) { tab = "check" } }
@@ -159,13 +164,16 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
         }
         if (tab !in listOf("setup", "first", "terms", "source")) Tabs(tab) { tab = it } else Spacer(Modifier.navigationBarsPadding())
     }
-    ask?.let { a -> key(a) { when (a) { is Ask.Balance -> BalanceSheet(a.acct) { ask = null }; is Ask.Keep -> KeepSheet(a.acct) { ask = null }; is Ask.Guide -> GuideSheet(a.acct) { ask = null }; is Ask.Stop -> StopSheet({ ask = null }) { setImporting(c, true); ask = null; tab = "setup" }; is Ask.Login -> if (BuildConfig.PASSWORDS) LoginSheet(a.acct) { ask = null }; is Ask.Wipe -> if (BuildConfig.PASSWORDS) WipeSheet { ask = null }; else -> Sheet(a, today) { ask = it } } } }
+    ask?.let { a -> key(a) { when (a) { is Ask.Balance -> BalanceSheet(a.acct) { ask = null }; is Ask.Keep -> KeepSheet(a.acct) { ask = null }; is Ask.Guide -> GuideSheet(a.acct) { ask = null }; is Ask.Stop -> StopSheet({ ask = null }) { setImporting(c, true); ask = null; tab = "setup" }; is Ask.Login -> if (BuildConfig.PASSWORDS) LoginSheet(a.acct) { ask = null }; is Ask.Wipe -> if (BuildConfig.PASSWORDS) WipeSheet { ask = null }
+        is Ask.Account -> AccountSheet(a.acct, today, reader, { ask = null }, { tab = "setup" }) { if (Store.signsIn) ask = Ask.Login(a.acct) else if (a.acct in Store.vaultHas) ask = Ask.SignIn else warn(a.acct) }
+        is Ask.SignIn -> if (BuildConfig.PASSWORDS) SignInSheet({ ask = null }, { warn(Store.linked.first { it in CAN_SIGN_IN }) }) { ask = Ask.Wipe }
+        else -> Sheet(a, today) { ask = it } } } }
 }
 
 @Composable private fun Tabs(now: String, go: (String) -> Unit) = Row(Modifier.fillMaxWidth().background(Card).drawBehind { drawRect(Line, size = Size(size.width, 1.dp.toPx())) }.navigationBarsPadding()) {
-    listOf(Triple("home", "Home", R.drawable.home to R.drawable.home_f), Triple("activity", "Activity", R.drawable.receipt_long to R.drawable.receipt_long_f),
-        Triple("trends", "Trends", R.drawable.bar_chart to R.drawable.bar_chart), Triple("friends", "Friends", R.drawable.group to R.drawable.group_f)).forEach { (k, l, i) ->
-        val on = k == now || k == "home" && now in listOf("accounts", "sync", "danger", "import", "check", "rows", "done") || k == "friends" && now == "friend"
+    listOf(Triple("home", "Home", R.drawable.home to R.drawable.home_f), Triple("trends", "Trends", R.drawable.bar_chart to R.drawable.bar_chart),
+        Triple("friends", "Friends", R.drawable.group to R.drawable.group_f), Triple("activity", "Activity", R.drawable.receipt_long to R.drawable.receipt_long_f)).forEach { (k, l, i) ->
+        val on = k == now || k == "home" && now in listOf("accounts", "sync", "link", "danger", "import", "check", "rows", "done") || k == "friends" && now == "friend"
         Column(Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { go(k) }.semantics { selected = on }.padding(top = 12.dp, bottom = 14.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
             Ic(if (on) i.second else i.first, if (on) Pri else Ink2); Text(l, style = Tiny.copy(color = if (on) Pri else Ink2))
         }
@@ -183,7 +191,7 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
     val spend = all.filter { it.spend }; val shown = day?.let { d -> spend.filter { it.date == from.plusDays(d.toLong()) } } ?: spend
     val todo = Store.ledger.unsorted(); val owed = Store.ledger.friends().values.filter { it > 0 }
     val recent = if (day == null) Store.ledger.visible().take(5) else shown
-    val bare = Store.noteless(); val bal = APPS.values.mapNotNull(Store::free)
+    val bare = Store.noteless(); val bal = Store.accounts.mapNotNull(Store::free)
     HeroScreen("Dhukuti", shown.sumOf { it.mine }, day?.let { "Spent on " + from.plusDays(it.toLong()).format(DAYFULL) } ?: "Spent in 7 days, about Nrs. ${whole(spend.sumOf { it.mine } / 7)} a day",
         listOf(Fig(if (bal.isEmpty()) "–" else minus(bal.sum()) + whole(bal.sum()), "Balance") { go("accounts") }, Fig(whole(all.filter { it.cat == "Income" }.sumOf { it.mine }), "Income"), Fig(whole(owed.sum()), "Friends owe") { go("friends") }),
         lead = { if (Store.importing) IconBtn(R.drawable.upload_file, "Import statements", Color.White) { go("import") } else IconBtn(R.drawable.sync, "Update accounts", Color.White) { go("sync") } },
@@ -195,6 +203,7 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
                 if (IMPORTS.keys.all { Store.upto(it) == null }) need(R.drawable.upload_file, "Import your first statement", "See where your money goes") { go("import") }
                 else late(today)?.let { (a, n) -> need(R.drawable.upload_file, "$a is $n days behind", "Import its statement to catch up") { go("import") } }
             } else if (!reader) need(R.drawable.visibility, "Screen reading is off", "Turn it on to save new payments") { go("setup") }
+            else if (Store.linked.isEmpty()) need(R.drawable.account_balance_f, "Link your accounts", "Choose the banks and wallets you use") { go("link") }
             if (todo.isNotEmpty()) need(R.drawable.question_mark_f, if (todo.size == 1) "1 payment to sort" else "${todo.size} payments to sort",
                 "Nrs. ${whole(todo.sumOf { it.mine })} " + if (todo.all { it.date == today }) "from today" else "in total") { ask(Ask.Queue(todo.map { it.id })) }
             if (bare.isNotEmpty()) need(R.drawable.handshake_f, if (bare.size == 1) "1 loan needs a note" else "${bare.size} loans need a note", "Add what each one was for") { ask(Ask.Queue(bare, notes = true)) }
@@ -256,32 +265,11 @@ internal fun sign(t: Txn) = if (t.cat == "Transfer" || t.dir == 0) "" else if (t
     val all = Store.ledger.visible()
     fun week(n: Int) = today.minusDays(7L * n + 6)..today.minusDays(7L * n)
     val w = (3 downTo 0).map { n -> val l = all.filter { it.date in week(n) }; Triple(week(n).start, l.filter { it.cat == "Income" }.sumOf { it.mine }, l.filter { it.spend }.sumOf { it.mine }) }
-    val max = w.maxOf { maxOf(it.second, it.third) }.coerceAtLeast(1)
+    val income = w.sumOf { it.second }; val spent = w.sumOf { it.third }
     fun groups(n: Int) = all.filter { it.spend && it.date in week(n) }.groupBy { CATS[it.kind ?: UNSORTED]?.group ?: "Other" }.mapValues { (_, l) -> l.sumOf { it.mine } }
     val went = all.filter { it.spend && it.date in week(0) }.groupBy { it.kind ?: UNSORTED }.mapValues { (_, l) -> l.sumOf { it.mine } }.toList().sortedByDescending { it.second }
     val now = groups(0); val prev = groups(1); val had = all.any { it.date in week(1) }
-    Screen("Trends", add = { ask(Ask.Add(false)) }) {
-        Box24 {
-            Text("Money in and out", style = Title); Text("Nrs., by week. Friends and transfers left out.", style = Sub)
-            Row(Modifier.padding(top = 20.dp)) {
-                w.forEach { (d, inn, out) ->
-                    Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "Week from ${d.format(DM)}: in Nrs. ${whole(inn)}, out Nrs. ${whole(out)}" }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Row(Modifier.height(150.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
-                            listOf(inn to GreenT, out to Bad).forEach { (n, col) ->
-                                Column(Modifier.width(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    if (n > 0) Text(short(n), Modifier.wrapContentWidth(unbounded = true).padding(bottom = 2.dp), style = Sub, maxLines = 1, softWrap = false)
-                                    Box(Modifier.fillMaxWidth().height(if (n == 0L) 0.dp else maxOf(2.dp, 120.dp * (n.toFloat() / max))).background(col, RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)))
-                                }
-                            }
-                        }
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(Line)); Text(d.format(DM), Modifier.padding(top = 8.dp), style = Sub)
-                    }
-                }
-            }
-            Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(16.dp)) {
-                listOf("In" to GreenT, "Out" to Bad).forEach { (l, col) -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(col, CircleShape)); Spacer(Modifier.width(6.dp)); Text(l, style = Sub.copy(color = Ink2)) } }
-            }
-        }
+    HeroScreen("Trends", spent, "Spent in the last 4 weeks", listOf(Fig(whole(income), "Income"), Fig(minus(income - spent) + whole(income - spent), "Kept")), add = { ask(Ask.Add(false)) }, chart = { Weeks(w) }) {
         if (went.isNotEmpty()) Box24(pad = 0.dp) {
             Text("Where it went in 7 days", Modifier.padding(start = 20.dp, top = 20.dp, end = 20.dp), style = Title)
             went.forEach { (cat, n) ->
@@ -300,6 +288,30 @@ internal fun sign(t: Txn) = if (t.cat == "Transfer" || t.dir == 0) "" else if (t
             }
             Spacer(Modifier.height(16.dp))
         }
+        Foot("Loans and transfers are left out.")
+    }
+}
+
+/** Each week's start, money in and money out. */
+@Composable private fun Weeks(w: List<Triple<LocalDate, Long, Long>>) = Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+    val max = w.maxOf { maxOf(it.second, it.third) }.coerceAtLeast(1); val small = Sub.copy(color = OnPill); val inn = Color.White; val out = Color.White.copy(alpha = 0.42f)
+    Row {
+        w.forEach { (d, a, b) ->
+            Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "Week from ${d.format(DM)}: in Nrs. ${whole(a)}, out Nrs. ${whole(b)}" }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.height(116.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
+                    listOf(a to inn, b to out).forEach { (n, col) ->
+                        Column(Modifier.width(30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (n > 0) Text(short(n), Modifier.wrapContentWidth(unbounded = true).padding(bottom = 2.dp), style = small, maxLines = 1, softWrap = false)
+                            Box(Modifier.fillMaxWidth().height(if (n == 0L) 0.dp else maxOf(2.dp, 96.dp * (n.toFloat() / max))).background(col, RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)))
+                        }
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(out)); Text(d.format(DM), Modifier.padding(top = 8.dp), style = small)
+            }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        listOf("In" to inn, "Out" to out).forEach { (l, col) -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(col, CircleShape)); Spacer(Modifier.width(6.dp)); Text(l, style = small) } }
     }
 }
 
@@ -345,44 +357,43 @@ internal fun sign(t: Txn) = if (t.cat == "Transfer" || t.dir == 0) "" else if (t
 
 private fun minus(p: Long) = if (p < 0) "−" else ""
 
-/** Before a run: when each app was last read. After it: what was found. */
+/** Asks once for the fingerprint that unlocks saved passwords, when one of these accounts has one to use. */
+internal fun update(c: Context, l: List<String>) {
+    if (BuildConfig.PASSWORDS && Store.signsIn && l.any { it in Store.vaultHas && !Store.bad(it) }) Vault.open(c, "Unlock saved passwords") { Sync.start(l, it) } else Sync.start(l)
+}
+
+/** Before a run: when each account was last read. After it: what was found. */
 @Composable private fun Update(today: LocalDate, reader: Boolean, go: (String) -> Unit, ask: (Ask) -> Unit) {
-    val out = Sync.outcomes; val todo = Store.ledger.unsorted()
-    val c = LocalContext.current; val pw = BuildConfig.PASSWORDS && Store.signsIn; val has = if (BuildConfig.PASSWORDS) Store.vaultHas else emptySet()
-    fun begin(l: List<String>) { if (pw && l.any { it in has && !Store.bad(it) }) Vault.open(c, "Unlock saved passwords") { Sync.start(l, it) } else Sync.start(l) }
+    val out = Sync.outcomes; val todo = Store.ledger.unsorted(); val c = LocalContext.current; val own = Store.linked
+    val pw = BuildConfig.PASSWORDS && Store.signsIn
+    fun begin(l: List<String>) { if (reader) update(c, l) else go("setup") }
     fun leave() { if (!Sync.running) out.clear(); go("home") }
     BackHandler(onBack = ::leave)
     Screen("Update accounts", back = ::leave) {
         if (!reader) Alert(R.drawable.visibility, "Screen reading is off", "Turn it on to update accounts") { go("setup") }
+        if (own.isEmpty()) {
+            LinkFirst { go("link") }
+            if (BuildConfig.PASSWORDS && Store.vaultHas.isNotEmpty()) Btn("Turn off and delete passwords", false, color = Bad) { ask(Ask.Wipe) }
+            return@Screen
+        }
         if (out.isNotEmpty()) Box24 {
             Text("New payments", style = Lab); Text("${out.values.sumOf { it.fresh }}", style = num(48, 56)); Text("${out.values.count { it.ok }} of ${out.size} account${if (out.size == 1) "" else "s"} updated", style = Sub)
-        }
-        if (out.isEmpty()) {
-            if (BuildConfig.PASSWORDS) ListCard {
-                @Composable fun mode(icon: Int, p: Pair<Color, Color>, n: String, s: String, on: Boolean, pick: () -> Unit) =
-                    Item({ Disc(p.first) { Ic(icon, p.second, 20.dp) } }, n, s, onClick = pick) { Radio(on) }
-                mode(R.drawable.fingerprint, Info, "Fingerprint", "You touch the sensor for each app", !pw) { Store.setSignsIn(false) }
-                mode(R.drawable.key, Bad to OnPri, "Saved passwords", "Dangerous. Dhukuti signs in for you", pw) { if (has.isEmpty()) go("danger") else Store.setSignsIn(true) }
-            }
-            Text("Accounts", Modifier.padding(start = 4.dp, top = 4.dp), style = LabM)
-        }
+        } else Split("Your accounts", "")
         ListCard {
-            APPS.values.forEach { a ->
-                val o = out[a]; val edit = o == null && pw && a in CAN_SIGN_IN
-                // Settings has no list of apps, so this one opens them and says what was skipped.
-                val opens = o == null; val skipped = opens && Store.lastRead(a) != null && Store.ledger.gaps(a) > 0
-                val sub = o?.text ?: (if (!pw) null else if (!edit) "Fingerprint only, its PIN also pays" else if (a !in has) "No password, waits for your fingerprint" else if (Store.bad(a)) "Didn't sign in last time. Enter it again" else "Password saved") ?: (if (skipped) "Payments skipped. Tap and scroll slowly" else null) ?: Store.lastRead(a)?.let { lastRead(it, today) } ?: "Not read yet"
-                Item({ if (o == null) Disc(Line) { Text(a.take(1), style = Title) } else { val p = if (o.ok) Good else Warn; Disc(p.first) { Ic(if (o.ok) R.drawable.check else R.drawable.warning, p.second, 20.dp) } } },
-                    a, sub, onClick = if (edit) ({ ask(Ask.Login(a)) }) else if (o != null && !o.ok && reader) ({ begin(listOf(a)) }) else if (opens) ({ openApp(c, a) }) else null) { if (edit || opens || o != null && !o.ok) Ic(R.drawable.chevron_right) }
+            own.forEach { a ->
+                val o = out[a]
+                val sub = o?.text ?: if (pw && Store.bad(a)) "Didn't sign in last time. Enter the password again" else if (Store.lastRead(a) != null && Store.ledger.gaps(a) > 0) "Payments skipped. Open it and scroll slowly" else lastRead(listOf(a), today)
+                Item({ if (o == null) Letter(a) else { val p = if (o.ok) Good else Warn; Disc(p.first) { Ic(if (o.ok) R.drawable.check else R.drawable.warning, p.second, 20.dp) } } },
+                    a, sub, onClick = { if (o?.ok == false) begin(listOf(a)) else ask(Ask.Account(a)) }) { IconBtn(R.drawable.sync, "Update $a", Pri) { begin(listOf(a)) } }
             }
+            if (out.isEmpty()) LinkRow { go("link") }
         }
         if (out.isEmpty()) {
-            Column {
-                Btn("Start", enabled = reader) { begin(APPS.values.toList()) }
-                Btn("Import statements instead", false) { go("import") }
-                if (has.isNotEmpty()) Btn("Turn off and delete passwords", false, color = Bad) { ask(Ask.Wipe) }
+            Btn(if (own.size == 1) "Update ${own[0]}" else "Update all ${own.size}", enabled = reader) { begin(own) }
+            ListCard {
+                if (BuildConfig.PASSWORDS) Item({ Disc(Info.first) { Ic(if (pw) R.drawable.key else R.drawable.fingerprint, Info.second, 20.dp) } }, "Sign in with", if (pw) "Saved passwords" else "Fingerprint, in each app", onClick = { ask(Ask.SignIn) }) { Ic(R.drawable.chevron_right) }
+                Item({ Disc(Info.first) { Ic(R.drawable.upload_file, Info.second, 20.dp) } }, "Import statements", "Add files you downloaded", onClick = { go("import") }) { Ic(R.drawable.chevron_right) }
             }
-            if (has.isEmpty()) Foot("Dhukuti opens each app and waits for your fingerprint. Keep the phone unlocked.")
         } else Column {
             if (todo.isNotEmpty()) Btn(if (todo.size == 1) "Sort 1 payment" else "Sort ${todo.size} payments") { ask(Ask.Queue(todo.map { it.id })) }
             Btn("Done", todo.isEmpty(), onClick = ::leave)
@@ -419,22 +430,23 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
 
 @Composable private fun WipeSheet(close: () -> Unit) = Bottom(close) {
     Text("Delete saved passwords?", style = Head)
-    Text("This deletes every saved password: ${Store.vaultHas.joinToString(", ")}. They can't be brought back, so you'd have to enter them again. Dhukuti will wait for your fingerprint in each app instead.", style = Lab)
+    Text("This deletes every saved password: ${Store.vaultHas.sorted().joinToString(", ")}. They can't be brought back, so you'd have to enter them again. Dhukuti will wait for your fingerprint in each app instead.", style = Lab)
     Column { Btn("Cancel", onClick = close); Btn("Delete passwords", false, color = Bad) { Vault.clear(); Store.setSignsIn(false); close() } }
 }
 
-@Composable private fun Accounts(today: LocalDate, back: () -> Unit, ask: (Ask) -> Unit) {
-    val l = APPS.values.associateWith(Store::balance); val have = l.keys.mapNotNull(Store::free); val none = l.filterValues { it == null }.keys
+@Composable private fun Accounts(today: LocalDate, back: () -> Unit, link: () -> Unit, ask: (Ask) -> Unit) {
+    val l = Store.accounts.associateWith(Store::balance); val have = l.keys.mapNotNull(Store::free); val none = l.filterValues { it == null }.keys
     val kept = l.keys.filter { l[it] != null && Store.keep(it) > 0 }
     HeroScreen("Accounts", have.sum(), if (have.isEmpty()) "No balances yet" else "Total balance. " + (if (kept.isEmpty()) "In ${have.size} account${if (have.size == 1) "" else "s"}" else "After keeping " + kept.joinToString(" and ") { "${plain(Store.keep(it))} in $it" }) + if (none.isEmpty()) "" else ". ${none.joinToString(", ")} ${if (none.size == 1) "isn't" else "aren't"} included yet.", back = back) {
         ListCard {
-            l.toList().sortedByDescending { it.second ?: Long.MIN_VALUE }.forEach { (a, p) ->
+            l.forEach { (a, p) ->
                 fun at(d: LocalDate, m: Int) = dayName(d, today) + ", " + clock(m)
                 val typed = Store.typed(a); val hand = p == null || Store.ledger.balance(a) == null
                 val keep = Store.keep(a); val free = Store.free(a)
                 val sub = if (p == null) "Tap to enter your balance" else if (keep > 0) "${minus(p)}${full(p)} in the bank" else if (hand) typed!!.let { at(it.date, it.minute) } else if (Store.importing) Store.upto(a)?.let { "Up to ${it.minusSeconds(1).format(DM)}" } else Store.lastRead(a)?.let { at(it.toLocalDate(), it.hour * 60 + it.minute) }
                 Item({ Disc(Line) { Text(a.take(1), style = Title) } }, a, sub, onClick = if (hand) ({ ask(Ask.Balance(a)) }) else if (a == SID) ({ ask(Ask.Keep(a)) }) else null) { if (free == null) Ic(R.drawable.chevron_right) else Text(minus(free) + full(free), style = Amt) }
             }
+            if (l.isEmpty()) LinkRow(go = link)
         }
         Foot(if (Store.importing) "Each balance is from the last statement you imported, or the one you entered." else "Each balance is from the last time Dhukuti read that app, plus payments saved since.")
     }
@@ -644,5 +656,5 @@ private fun tooMuch(total: Long) = "The shares add up to more than Nrs. ${plain(
     }
 }
 
-@Composable private fun Field(v: String, set: (String) -> Unit, hint: String, type: KeyboardType = KeyboardType.Text) =
+@Composable internal fun Field(v: String, set: (String) -> Unit, hint: String, type: KeyboardType = KeyboardType.Text) =
     OutlinedTextField(v, set, Modifier.fillMaxWidth(), textStyle = Name, singleLine = true, label = { Text(hint, fontFamily = Gs) }, keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, keyboardType = type))

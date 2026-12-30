@@ -34,7 +34,7 @@ class ScreenReader : AccessibilityService() {
 
     fun read(): Page? {
         val root = rootInActiveWindow ?: return null
-        val acct = APPS[root.packageName?.toString()] ?: return null
+        val acct = APPS[root.packageName?.toString()]?.takeIf { it in Store.linked } ?: return null
         val lines = ArrayList<String>(); walk(root, lines)
         try {
             homeBalance(acct, lines)?.let { Store.type(acct, it) }
@@ -75,6 +75,6 @@ class EsewaListener : NotificationListenerService() {
         val text = (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT) ?: return).toString()
         val at = Instant.ofEpochMilli(n.postTime).atZone(ZoneId.systemDefault())
         val e = parseNotification(x.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(), text, at.toLocalDate(), at.hour * 60 + at.minute) ?: return
-        main.post { Store.add(Page(listOf(e))) }
+        main.post { if (ESEWA in Store.linked) Store.add(Page(listOf(e))) }
     }
 }

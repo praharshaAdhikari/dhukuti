@@ -39,8 +39,8 @@ fun setImporting(c: Context, on: Boolean) {
     Ways(importing) { importing = it }
     Split("What this means", "")
     if (importing) Facts(Plain, Triple(R.drawable.lock, "Sees only the files you choose", "It can't open or see your apps"), Triple(R.drawable.sync, "You do the updating", "Download new statements about once a week"),
-        Triple(R.drawable.receipt_long, "Works with five apps", "eSewa, Siddhartha, Nabil, Global IME and Sanima"))
-    else Facts(Plain, Triple(R.drawable.visibility, "Sees and taps in five apps", "eSewa, Siddhartha, Nabil, Global IME and Sanima"), Triple(R.drawable.fingerprint, "You sign in, it does the rest", "Touch the sensor when each app asks"),
+        Triple(R.drawable.receipt_long, "Works with five apps", "eSewa, Global IME, Nabil, Sanima and Siddhartha"))
+    else Facts(Plain, Triple(R.drawable.visibility, "Sees and taps in five apps", "eSewa, Global IME, Nabil, Sanima and Siddhartha"), Triple(R.drawable.fingerprint, "You sign in, it does the rest", "Touch the sensor when each app asks"),
         Triple(R.drawable.notifications, "eSewa payments save themselves", "From eSewa's notifications, as they arrive"))
     Text("Both keep everything on this phone. Dhukuti has no internet access. You can change this later.", Modifier.padding(horizontal = 4.dp), style = Sub)
     Btn("Continue") { next(importing) }
@@ -48,9 +48,9 @@ fun setImporting(c: Context, on: Boolean) {
 
 @Composable fun Terms(back: () -> Unit, agree: () -> Unit) = Screen("Before you turn it on", back = back) {
     Text("Android calls this an accessibility service. It's a powerful permission, so here is what Dhukuti does with it.", style = Name.copy(color = Ink2))
-    Facts(Good, Triple(R.drawable.receipt_long, "Reads your payments", "Statements, history and balances"), Triple(R.drawable.sync, "Taps to reach your statement", "Only after you tap Start"))
+    Facts(Good, Triple(R.drawable.receipt_long, "Reads your payments", "Statements, history and balances"), Triple(R.drawable.sync, "Taps to reach your statement", "Only after you tap Update"))
     Split("What it never does", "")
-    Facts(Plain, *listOfNotNull(Triple(R.drawable.payments_f, "Pay or send money", "It never enters a PIN or a code sent to you"), Triple(R.drawable.lock, "Save your passwords", "You sign in yourself").takeUnless { BuildConfig.PASSWORDS }, Triple(R.drawable.visibility, "Read other apps", "Only the five payment apps")).toTypedArray())
+    Facts(Plain, *listOfNotNull(Triple(R.drawable.payments_f, "Pay or send money", "It never enters a PIN or a code sent to you"), Triple(R.drawable.lock, "Save your passwords", "You sign in yourself").takeUnless { BuildConfig.PASSWORDS }, Triple(R.drawable.visibility, "Read other apps", "Only the accounts you link")).toTypedArray())
     Column { Btn("Agree and open Android settings", onClick = agree); Btn("Import statements instead", false, onClick = back) }
 }
 
@@ -72,7 +72,7 @@ fun setImporting(c: Context, on: Boolean) {
             link(R.drawable.upload_file, "Import statements", IMPORTS.keys.mapNotNull { a -> reached(a)?.let { "$a up to ${it.format(DM)}" } }.ifEmpty { listOf("Nothing imported yet") }.joinToString(", ")) { go("import") }
             link(R.drawable.question_mark_f, "How to get a statement", "Steps for each app", onClick = guide)
         } else {
-            link(R.drawable.sync, "Update accounts", APPS.values.mapNotNull(Store::lastRead).maxOrNull()?.let { lastRead(it, today) } ?: "Not read yet") { go("sync") }
+            link(R.drawable.sync, "Update accounts", lastRead(Store.linked, today)) { go("sync") }
             link(R.drawable.upload_file, "Import statements", "Add files you downloaded") { go("import") }
         }
     }

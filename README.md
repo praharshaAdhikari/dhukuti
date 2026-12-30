@@ -42,6 +42,7 @@ All names and amounts in the screenshots are made up.
 - The balance of each account and the total. An amount that must stay in an account can be left out of what you have to spend.
 
 **Updating**
+- You link the accounts you use, and update all of them or just one.
 - Opens each app in turn, goes to the statement, and reads back to where the last update stopped.
 - Two ways to sign in: your fingerprint, or saved passwords.
 
@@ -68,7 +69,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    S[Tap Start] --> M{Sign-in mode}
+    S[Update all, or just one account] --> M{Sign-in mode}
     M -- Saved passwords --> U[One fingerprint unlocks the passwords]
     M -- Fingerprint --> O
     U --> O[Open the next app]
@@ -83,7 +84,7 @@ flowchart TD
     W -- no --> X[Show what is new in each app]
 ```
 
-The order is eSewa, Siddhartha, Nabil, Global IME, Sanima. A bar at the top of the screen shows progress, with **Skip** and **Stop**.
+Only the accounts you linked are opened, in alphabetical order. The arrows beside an account update just that one. A bar at the top of the screen shows progress, with **Skip** and **Stop**.
 
 | App | Way to the statement |
 |---|---|
@@ -183,7 +184,8 @@ Dhukuti starts by asking you to [choose](#import-or-screen-reading). For screen 
 1. Choose **Read my screen**. Tapping the logo on Home opens Settings again later.
 2. Turn on **Read bank screens** and **eSewa notifications**. For an app installed from a file, Android may first ask you to allow restricted settings in its app info.
 3. On a Xiaomi phone, turn on **Autostart** so the reader isn't stopped.
-4. Tap the update button on Home, then **Start**.
+4. Tap the update button on Home and link the accounts you use. Dhukuti reads no others.
+5. Tap **Update all**, or the arrows beside one account.
 
 Tracking starts six days before the first run.
 
@@ -202,6 +204,7 @@ Kotlin and Jetpack Compose, with SQLite for storage. The one third-party library
 | `Statement.kt` | Reads eSewa's Excel statement and the banks' PDF statements |
 | `Pdf.kt` | Gets the text out of a PDF |
 | `Import.kt` | Import screens, and the check for missing days |
+| `Link.kt` | Linking accounts, and the list of banks still to come |
 | `Choice.kt` | Choosing between files and screen reading, and Settings |
 | `MainActivity.kt`, `Ui.kt` | Screens and shared parts |
 | `LedgerTest.kt`, `ImportTest.kt` | Tests for parsing, the ledger, imports and what may be tapped |

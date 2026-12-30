@@ -57,6 +57,7 @@ object Store {
         if ("since" !in kv) put("since", LocalDate.now().minusDays(6).toString())
         data = demo()?.also { isDemo = true } ?: Ledger(rows, rules, opens)
         saved = ledger.rows.toMap()
+        if ("linked" !in kv) put("linked", inUse(data.rows.values, kv).joinToString(","))
         // Loans saved before notes existed are asked about once, then listed on Home until each has one.
         if ("notes" !in kv) { put("notes", ledger.rows.values.filter { it.noteless }.joinToString(",") { "${it.id}" }); askNotes = noteless().isNotEmpty() }
     }
@@ -77,6 +78,7 @@ object Store {
     /** Saves the statements you chose, however old their payments are. Returns the new payments. */
     fun import(files: List<Statement>): List<Long> {
         if (undecided) put("source", "import")   // a file shared to Dhukuti before the first screen was answered
+        files.map { it.acct }.distinct().forEach { link(it, true) }
         val new = files.flatMap { f -> ledger.addEach(f.page).filter { it.second }.map { it.first } }
         save()
         for (f in files) if (upto(f.acct)?.let { it < f.until } != false) put("upto.${f.acct}", f.until.toString())
@@ -87,6 +89,12 @@ object Store {
     /** Payments come only from statement files. */
     val importing get() = tick.let { BuildConfig.IMPORT_ONLY || undecided || kv["source"] == "import" }
     fun setImporting(on: Boolean) { put("source", if (on) "import" else "screen"); tick++ }
+
+    /** The accounts you chose. Dhukuti opens and reads only these. */
+    val linked get() = tick.let { val on = kv["linked"].orEmpty().split(","); APPS.values.filter { it in on } }
+    fun link(acct: String, on: Boolean) { put("linked", (if (on) linked + acct else linked - acct).distinct().joinToString(",")); tick++ }
+    /** The accounts that have a balance to show. A statement can come from any of them. */
+    val accounts get() = if (importing) APPS.values.toList() else linked
 
     /** The moment an account's imported statements reach. Payments after it are still to come. */
     fun upto(acct: String) = kv["upto.$acct"]?.let(LocalDateTime::parse)

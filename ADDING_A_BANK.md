@@ -110,7 +110,8 @@ Delete `../dhukuti-captures` when the work is done, after asking the person.
 
 | File | Change |
 |---|---|
-| `Parse.kt` | A name constant, the package in `APPS`, a parser, and its line in `parseScreen` |
+| `Link.kt` | Take the bank out of `SOON`, the "Coming soon" list |
+| `Parse.kt` | A name constant, the package in `APPS` (alphabetical by name), a parser, and its line in `parseScreen` |
 | `Sync.kt` | `STEPS`: what may be tapped to reach the statement. `HISTORY`: something found only on the statement page. A bank missing from either crashes the update |
 | `AndroidManifest.xml` | The package under `<queries>` |
 | `res/xml/screen_reader.xml` | The package in `packageNames` |
@@ -201,6 +202,7 @@ adb install -r app/build/outputs/apk/friends/app-friends.apk
 The person turns on **Read bank screens** for the test build, and turns it off in the other Dhukuti while testing. Then they check:
 
 - every payment from the last 7 days is there once, with the right amount, direction, date and balance
+- the bank is under **Ready to link**, and can be linked
 - **Update accounts** reaches the statement by itself after they sign in
 - a second update says **Nothing new**
 - **Skip** and **Stop** work

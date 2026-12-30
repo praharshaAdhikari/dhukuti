@@ -19,8 +19,8 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
-/** Accounts whose files can be read, and what kind of file each one gives. */
-val IMPORTS = mapOf(ESEWA to "Excel file", SID to "PDF file", NABIL to "PDF file", GIME to "PDF file", SANIMA to "PDF file")
+/** Accounts whose files can be read, and what kind of file each one gives. Alphabetical. */
+val IMPORTS = mapOf(ESEWA to "Excel file", GIME to "PDF file", NABIL to "PDF file", SANIMA to "PDF file", SID to "PDF file")
 private const val MAX_FILE = 8 * 1024 * 1024
 
 /** A chosen file. [rows] are its payments and whether each is new. [gap] names the days missing before it. */

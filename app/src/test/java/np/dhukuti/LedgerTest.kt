@@ -292,4 +292,17 @@ class LedgerTest {
         assertEquals(20000L, equally(60000, 2)); assertEquals(33333L, equally(100000, 2)); assertEquals(100000L, equally(100000, 0))
         for (total in 0L..50L) for (n in 1..7) { val mine = total - equally(total, n) * n; assertTrue(mine >= equally(total, n)) }
     }
+
+    @Test fun accountsAreAlphabeticalAndFound() {
+        for (l in listOf(APPS.values.toList(), IMPORTS.keys.toList(), SOON)) assertEquals(l.sortedWith(String.CASE_INSENSITIVE_ORDER), l)
+        assertEquals("a bank is ready or coming soon, never both", emptyList<String>(), SOON.filter { s -> APPS.values.any { s.startsWith(it) } })
+        assertTrue(finds(SID, "siddhartha bank ")); assertTrue(finds("NIC Asia Bank", "asia")); assertTrue(finds(GIME, "")); assertFalse(finds(NABIL, "nmb"))
+    }
+
+    @Test fun accountsAlreadyInUseAreLinked() {
+        val l = Ledger(); l.read(SID, sidStatement)
+        assertEquals(listOf(SID), inUse(l.rows.values, emptyMap()))
+        assertEquals(listOf(ESEWA, GIME, NABIL, SANIMA), inUse(emptyList(), mapOf("bal.$GIME" to "", "read.$SANIMA" to "", "upto.$ESEWA" to "", "vault.has" to NABIL, "keep.$SID" to "")))
+        assertEquals(emptyList<String>(), inUse(emptyList(), mapOf("vault.has" to "")))
+    }
 }
