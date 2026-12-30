@@ -1,0 +1,32 @@
+plugins { id 'org.jetbrains.kotlin.multiplatform' version '2.4.21' }
+
+// The iPhone version compiles the Android app's own files, so there is one copy of the money logic.
+// The Java*.kt files stand in for the few Java classes those files use, under the same names.
+def app = '../app/src'
+kotlin {
+    iosArm64()
+    iosSimulatorArm64()
+    linuxX64()   // only to run the tests without a Mac
+    applyDefaultHierarchyTemplate()
+    sourceSets {
+        nativeMain {
+            kotlin.srcDir("$app/main/java")
+            kotlin.include('*.kt', '**/Ledger.kt', '**/Parse.kt', '**/Statement.kt', '**/Check.kt')
+            dependencies { implementation 'org.jetbrains.kotlinx:kotlinx-datetime:0.9.1' }
+        }
+        nativeTest {
+            kotlin.srcDir("$app/test/java")
+            kotlin.include('*.kt', '**/LedgerTest.kt', '**/ImportTest.kt')
+            dependencies { implementation 'org.jetbrains.kotlin:kotlin-test:2.4.21' }
+        }
+        iosTest {   // Apple's PDF reader is only there on a Mac
+            kotlin.srcDir("$app/test/java")
+            kotlin.include('*.kt', '**/PdfTest.kt')
+        }
+    }
+}
+tasks.withType(org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest).configureEach {
+    testLogging { events 'failed'; showStandardStreams = true; exceptionFormat = 'full' }
+    environment('TEST_FILES', file("$app/test/resources").absolutePath)
+    environment('SIMCTL_CHILD_TEST_FILES', file("$app/test/resources").absolutePath)
+}

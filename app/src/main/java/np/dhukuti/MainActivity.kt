@@ -69,7 +69,6 @@ import java.util.Locale
 
 private val DAY3 = DateTimeFormatter.ofPattern("EEE", Locale.UK)
 private val DAYFULL = DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)
-internal val DM = DateTimeFormatter.ofPattern("d MMM", Locale.UK)
 internal fun clock(m: Int) = "%02d:%02d".format(Locale.US, m / 60, m % 60)
 internal fun dayName(d: LocalDate, today: LocalDate) = when (d) { today -> "Today"; today.minusDays(1) -> "Yesterday"; else -> d.format(DAYFULL) }
 
