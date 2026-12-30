@@ -5,10 +5,11 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,7 +30,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -46,6 +49,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /** Whether the app is in light mode. Set when it opens; Android opens it again when the choice or the phone's setting changes. */
 var light = false
@@ -66,10 +92,10 @@ val Fill = Brush.verticalGradient(listOf(Color(0xFFF3D67A), Pri))
 /** The polished gold behind a screen's main amount, and where each shade falls. Dark mode's is dimmer. */
 val Gold get() = listOf(0f to two(0xFFB08528, 0xFFD2A236), 0.2f to two(0xFFC39A3C, 0xFFE9C765), 0.36f to two(0xFFE2C478, 0xFFFBEBB0), 0.52f to two(0xFFC29737, 0xFFE8C45D),
     0.72f to two(0xFFB18629, 0xFFD3A43A), 0.88f to two(0xFFC69E44, 0xFFEACA6C), 1f to two(0xFFB3892E, 0xFFD8AC43))
-/** A shine crosses it at a slant. */
-private fun DrawScope.gold() {
-    val x = 0.883f; val y = 0.469f; val far = (size.width * x + size.height * y) / 2
-    drawRect(Brush.linearGradient(*Gold.toTypedArray(), start = center - Offset(x * far, y * far), end = center + Offset(x * far, y * far)))
+/** A shine crosses it at a slant. It is [tall] high and fills from [left] to [right]. It stays still on the screen while its page is [aside], so no line shows between two tabs. */
+private fun DrawScope.gold(tall: Float, aside: Float, left: Float = 0f, right: Float = size.width) {
+    val x = 0.883f; val y = 0.469f; val far = (size.width * x + tall * y) / 2; val mid = Offset(size.width / 2 - aside, tall / 2)
+    drawRect(Brush.linearGradient(*Gold.toTypedArray(), start = mid - Offset(x * far, y * far), end = mid + Offset(x * far, y * far)), Offset(left, 0f), Size(right - left, tall))
 }
 
 val Gs = FontFamily(Font(R.font.gsans_400, FontWeight.Normal), Font(R.font.gsans_500, FontWeight.Medium))
@@ -80,20 +106,19 @@ val LabM get() = gs(14, 20, FontWeight.Medium, Ink2); val Sub get() = gs(12, 16,
 fun num(size: Int, line: Int, w: FontWeight = FontWeight.SemiBold, c: Color = Ink) = TextStyle(fontFamily = Num, fontSize = size.sp, lineHeight = line.sp, fontWeight = w, color = c, letterSpacing = if (size > 40) (-0.02).em else if (size > 20) (-0.012).em else 0.sp)
 val Amt get() = num(16, 24, FontWeight.Medium).copy(fontFeatureSettings = "tnum")
 
-class Cat(@DrawableRes val icon: Int, private val look: () -> Pair<Color, Color>, val group: String? = null) { val bg get() = look().first; val fg get() = look().second }
+class Cat(@DrawableRes val icon: Int, private val look: () -> Pair<Color, Color>) { val bg get() = look().first; val fg get() = look().second }
 val Good get() = GreenD to GreenT; val Info get() = Tint to Acc; val Plain get() = Line to Ink2; val Warn get() = Needs to OnPri
 const val UNSORTED = "Not sorted"
 val CATS = linkedMapOf(
-    "Tea" to Cat(R.drawable.local_cafe_f, { Info }, "Food"), "Snacks" to Cat(R.drawable.bakery_dining_f, { Info }, "Food"), "Meat" to Cat(R.drawable.kebab_dining_f, { Info }, "Food"),
-    "Meals" to Cat(R.drawable.restaurant_f, { Info }, "Food"), "Groceries" to Cat(R.drawable.shopping_basket_f, { Info }, "Food"),
-    "Petrol" to Cat(R.drawable.local_gas_station_f, { Info }, "Bike"), "Servicing" to Cat(R.drawable.two_wheeler_f, { Info }, "Bike"),
-    "Incense" to Cat(R.drawable.spa_f, { Info }, "Incense"),
-    "Lent" to Cat(R.drawable.handshake_f, { Plain }), "Paid back" to Cat(R.drawable.undo_f, { Plain }), "Other" to Cat(R.drawable.more_horiz_f, { Plain }, "Other"), "Transfer" to Cat(R.drawable.swap_horiz_f, { Plain }),
+    "Tea" to Cat(R.drawable.local_cafe_f, { Info }), "Snacks" to Cat(R.drawable.bakery_dining_f, { Info }), "Meat" to Cat(R.drawable.kebab_dining_f, { Info }),
+    "Meals" to Cat(R.drawable.restaurant_f, { Info }), "Groceries" to Cat(R.drawable.shopping_basket_f, { Info }),
+    "Petrol" to Cat(R.drawable.local_gas_station_f, { Info }), "Servicing" to Cat(R.drawable.two_wheeler_f, { Info }),
+    "Incense" to Cat(R.drawable.spa_f, { Info }),
+    "Lent" to Cat(R.drawable.handshake_f, { Plain }), "Paid back" to Cat(R.drawable.undo_f, { Plain }), "Other" to Cat(R.drawable.more_horiz_f, { Plain }), "Transfer" to Cat(R.drawable.swap_horiz_f, { Plain }),
     "Income" to Cat(R.drawable.payments_f, { Good }), "Got back" to Cat(R.drawable.south_west_f, { Plain }), "Borrowed" to Cat(R.drawable.handshake_f, { Plain }),
-    UNSORTED to Cat(R.drawable.question_mark_f, { Warn }, UNSORTED),
+    UNSORTED to Cat(R.drawable.question_mark_f, { Warn }),
 )
 val OUT_TILES = CATS.keys.take(12)
-val GROUP_ICON = mapOf("Food" to "Meals", "Bike" to "Servicing")
 
 @Composable fun Ic(@DrawableRes id: Int, tint: Color = Ink2, size: Dp = 24.dp, label: String? = null) = Icon(painterResource(id), label, Modifier.size(size), tint)
 
@@ -108,10 +133,10 @@ val GROUP_ICON = mapOf("Food" to "Meals", "Bike" to "Servicing")
 /** Money that arrived is green and money that left is red. */
 fun tone(sign: String) = when (sign) { "+" -> GreenT; "−" -> Bad; else -> Ink }
 
+private val Lined = compositionLocalOf { false }
+
 @Composable fun Box24(modifier: Modifier = Modifier, pad: Dp = 20.dp, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) =
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Card).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).padding(pad), content = content)
-
-private val Lined = compositionLocalOf { false }
 
 /** Rows with a thin line between them. Each row draws the line above itself, and the card paints over the first one. */
 @Composable fun ListCard(color: Color = Card, content: @Composable ColumnScope.() -> Unit) = CompositionLocalProvider(Lined provides true) {
@@ -146,9 +171,9 @@ private val Lined = compositionLocalOf { false }
 @Composable fun Foot(s: String) = Text(s, Modifier.fillMaxWidth(), style = Sub, textAlign = TextAlign.Center)
 
 /** The title stays in the middle: an empty side still takes the width of one button. */
-@Composable private fun Bar(title: String, lead: (@Composable () -> Unit)?, action: @Composable () -> Unit, tint: Color = Ink) =
+@Composable private fun Bar(title: String, lead: (@Composable () -> Unit)?, action: @Composable () -> Unit) =
     Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(48.dp)) { lead?.invoke() }; Text(title, Modifier.weight(1f), style = Title.copy(color = tint), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis); Box(Modifier.width(48.dp)) { action() }
+        Box(Modifier.width(48.dp)) { lead?.invoke() }; Text(title, Modifier.weight(1f), style = Title, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis); Box(Modifier.width(48.dp)) { action() }
     }
 
 private fun backBtn(go: (() -> Unit)?, tint: Color = Ink2): (@Composable () -> Unit)? = go?.let { { IconBtn(R.drawable.arrow_back, "Back", tint, it) } }
@@ -172,47 +197,164 @@ private fun room(add: (() -> Unit)?) = if (add == null) 24.dp else 88.dp
 }
 
 /** The same screen for lists that can grow long: only the days in view are drawn. */
-@Composable fun LongScreen(title: String, back: (() -> Unit)? = null, add: (() -> Unit)? = null, content: LazyListScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
-    val s = rememberLazyListState(); val top by remember { derivedStateOf { s.firstVisibleItemIndex == 0 && s.firstVisibleItemScrollOffset == 0 } }
+@Composable fun LongScreen(title: String, back: (() -> Unit)? = null, content: LazyListScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
     Bar(title, backBtn(back), {})
-    Box(Modifier.weight(1f)) {
-        LazyColumn(Modifier.fillMaxSize(), s, PaddingValues(start = 16.dp, end = 16.dp, bottom = room(add)), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
-        add?.let { AddBtn(top, it) }
-    }
+    LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = room(null)), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
 }
 
 class Fig(val value: String, val label: String, val go: (() -> Unit)? = null)
 
+/** The height of a [line] of text of this [size], set rather than measured: Android versions measure text slightly differently, which left the tabs uneven. Large text grows less the bigger it already is, so it follows the size. */
+@Composable private fun lines(size: Int, line: Int) = with(LocalDensity.current) { size.sp.toDp() } * (line.toFloat() / size)
+
+@Composable private fun Figure(value: String, label: String, m: Modifier) = Column(m.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Text(value, style = num(if (value.length > 9) 14 else 18, 24), maxLines = 1); Text(label, style = Sub, maxLines = 1)
+}
+
+/** How far the gold top has shrunk, from 0 (open) to 1 (only the title and the card). */
+private class Fold(at: Float = 0f) {
+    var at by mutableFloatStateOf(at); private var job: Job? = null
+    val moving get() = job?.isActive == true
+    fun stop() { job?.cancel() }
+    fun to(end: Float, scope: CoroutineScope) { stop(); if (at != end) job = scope.launch { animate(at, end, animationSpec = tween(250)) { x, _ -> at = x } } }
+}
+/** The four tabs share this one, so the gold lines up as they slide, while each list keeps its own place. */
+private val tabsFold = Fold()
+
+/** Where the top goes once it's let go part of the way: a flick decides, otherwise the nearer end. [speed] is in dp a second, down being above 0. */
+fun rest(at: Float, speed: Float) = if (kotlin.math.abs(speed) > 300) (if (speed > 0) 0f else 1f) else if (at < 0.5f) 0f else 1f
+/** A sharp scroll back, in dp a second, that opens the top from anywhere in the list. */
+const val SHARP = 2000
+
+/** How far the top has shrunk once a drag moves it [by] pixels, up being below 0. It can lose [range] pixels in all. */
+fun fold(at: Float, by: Float, range: Int) = if (range <= 0) at else (at - by / range).coerceIn(0f, 1f)
+
 /** A screen led by one amount on the brand gradient, which runs behind the status bar. [figs] sit on a card across its lower edge. */
-@Composable fun HeroScreen(title: String, paisa: Long, caption: String, figs: List<Fig> = emptyList(), back: (() -> Unit)? = null, lead: (@Composable () -> Unit)? = backBtn(back, OnBrand), action: @Composable () -> Unit = {}, add: (() -> Unit)? = null, chart: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize()) {
-    val s = rememberScrollState(); val top by remember { derivedStateOf { s.value == 0 } }
-    // Dark clock and battery on the gold, and back to the mode's own once it moves away.
-    LocalActivity.current?.window?.let { w -> DisposableEffect(top) {
-        val bar = WindowCompat.getInsetsController(w, w.decorView); bar.isAppearanceLightStatusBars = light || top
+@Composable fun HeroScreen(title: String, paisa: Long, caption: String, figs: List<Fig> = emptyList(), back: (() -> Unit)? = null, lead: (@Composable () -> Unit)? = backBtn(back, OnBrand), action: @Composable () -> Unit = {}, add: (() -> Unit)? = null, chart: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+    val s = rememberScrollState()
+    Hero(s, if (back == null) tabsFold else rememberSaveable(saver = Saver({ it.at }, { Fold(it) })) { Fold() }, title, paisa, caption, lead, action, add, chart, if (figs.isEmpty()) null else { {
+        figs.forEachIndexed { i, f ->
+            if (i > 0) Box(Modifier.padding(vertical = 12.dp).width(1.dp).fillMaxHeight().background(Line))
+            Figure(f.value, f.label, Modifier.weight(1f).then(f.go?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier).semantics(true) {})
+        }
+    } }) { Column(Modifier.fillMaxSize().verticalScroll(s).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = room(add)), Arrangement.spacedBy(16.dp), content = content) }
+}
+
+/** The same for a list that can grow long, with choices on the card instead of figures. */
+@Composable fun LongHeroScreen(title: String, paisa: Long, caption: String, choices: List<String>, chosen: String, choose: (String) -> Unit, s: LazyListState, lead: (@Composable () -> Unit)?, action: @Composable () -> Unit, add: () -> Unit, chart: @Composable () -> Unit, content: LazyListScope.() -> Unit) {
+    Hero(s, tabsFold, title, paisa, caption, lead, action, add, chart, {
+        Row(Modifier.fillMaxSize().padding(6.dp)) { choices.forEach { x ->
+            Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(if (x == chosen) Pill else Color.Transparent).clickable(role = Role.Button) { choose(x) }.semantics { selected = x == chosen }, Alignment.Center) {
+                Text(x, style = LabM.copy(color = if (x == chosen) OnPill else Ink2), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        } }
+    }) { LazyColumn(Modifier.fillMaxSize(), s, PaddingValues(top = 16.dp, bottom = room(add)), verticalArrangement = Arrangement.spacedBy(16.dp), content = content) }
+}
+
+/**
+ * The gold top above a list. Scrolling up first shrinks it until only the title, with the amount beside it, and the card are left. It opens again once the list is back at its start, or at a sharp scroll back, and never stays part of the way.
+ */
+@Composable private fun Hero(s: ScrollableState, fold: Fold, title: String, paisa: Long, caption: String, lead: (@Composable () -> Unit)?, action: @Composable () -> Unit, add: (() -> Unit)?, chart: @Composable () -> Unit, card: (@Composable RowScope.() -> Unit)?, list: @Composable () -> Unit) {
+    val by = LocalAside.current; val clock = WindowInsets.safeDrawing; val open by remember(fold) { derivedStateOf { fold.at == 0f } }
+    // In pixels, open: how tall the gold is, how much the top can shrink, and where the part below the amount starts.
+    val tall = remember { mutableIntStateOf(0) }; val range = remember { mutableIntStateOf(0) }; val under = remember { mutableIntStateOf(0) }
+    fun Density.slim() = clock.getTop(this) + 56.dp.roundToPx()
+    fun gone() = (fold.at * range.intValue).roundToInt()
+    val scope = rememberCoroutineScope(); val density = LocalDensity.current; val front = LocalFront.current
+    val nest = remember(fold) { object : NestedScrollConnection {
+        var speed = 0f
+        fun take(y: Float, source: NestedScrollSource): Offset {
+            // While it opens or closes by itself only a finger can take over, not the rest of a flick.
+            if (source == NestedScrollSource.UserInput) fold.stop() else if (fold.moving) return Offset(0f, y)
+            val was = fold.at; fold.at = fold(was, y, range.intValue); return Offset(0f, (was - fold.at) * range.intValue)
+        }
+        override fun onPreScroll(available: Offset, source: NestedScrollSource) = if (available.y < 0) take(available.y, source) else Offset.Zero
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = if (available.y > 0) take(available.y, source) else Offset.Zero
+        override suspend fun onPreFling(available: Velocity): Velocity {
+            speed = available.y / density.density
+            if (speed > SHARP) { fold.to(0f, scope); return Velocity.Zero }
+            if (fold.at == 0f || fold.at == 1f || kotlin.math.abs(speed) > 1000) return Velocity.Zero
+            fold.to(rest(fold.at, speed), scope); return available
+        }
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity { if (!fold.moving && fold.at > 0f && fold.at < 1f) fold.to(rest(fold.at, speed), scope); return Velocity.Zero }
+    } }
+    // Left part of the way when its page went away.
+    LaunchedEffect(front) { if (front && !fold.moving) fold.to(rest(fold.at, 0f), scope) }
+    // The amount beside the title comes in once the big one has gone.
+    val beside by remember(fold) { derivedStateOf { gone() >= with(density) { 50.dp.toPx() } } }; val join by animateFloatAsState(if (beside) 1f else 0f, tween(200), label = "")
+    // Dark clock and battery, as there is always gold behind them.
+    if (front) LocalActivity.current?.window?.let { w -> DisposableEffect(Unit) {
+        val bar = WindowCompat.getInsetsController(w, w.decorView); bar.isAppearanceLightStatusBars = true
         onDispose { bar.isAppearanceLightStatusBars = light }
     } }
-    Column(Modifier.fillMaxSize().verticalScroll(s).padding(bottom = room(add)), Arrangement.spacedBy(16.dp)) {
-        Box {
-            Box(Modifier.matchParentSize().padding(bottom = if (figs.isEmpty()) 0.dp else 32.dp).clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)).drawBehind { gold() })
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Bar(title, lead, action, OnBrand)
-                val n = kotlin.math.abs(paisa)
-                Money((if (paisa < 0) "−" else "") + whole(paisa), if (n >= 1_000_000_000) num(36, 64, c = OnBrand).copy(letterSpacing = (-0.02).em) else num(if (n >= 10_000_000) 44 else 56, 64, c = OnBrand), 22, 6.dp, OnBrand)
+    val n = kotlin.math.abs(paisa); val size = if (n >= 1_000_000_000) 36 else if (n >= 10_000_000) 44 else 56 // a long amount gets smaller digits, in the same height
+    val amount = (if (paisa < 0) "−" else "") + whole(paisa); val high = lines(56, 64); val cardHigh = 24.dp + lines(18, 24) + lines(12, 16)
+    Box(Modifier.fillMaxSize().nestedScroll(nest).drawBehind {
+        // Past the last tab the page moves off the screen's edge, so the gold and the background carry on beside it.
+        val gap = by.gap(); val a = minOf(0f, -gap); val b = maxOf(this.size.width, this.size.width - gap)
+        if (gap != 0f) drawRect(Bg, Offset(a, 0f), Size(b - a, this.size.height))
+        // Square at the bottom, so its edge runs straight on into the next tab.
+        clipRect(a, 0f, b, (tall.intValue - gone()).toFloat()) { gold(tall.intValue.toFloat(), by.aside(), a, b) }
+    }) {
+        Layout({
+            // Rows fade out just below the top instead of being cut off.
+            Box(Modifier.drawWithContent { drawContent(); val h = 16.dp.toPx(); drawRect(Brush.verticalGradient(listOf(Bg, Bg.copy(alpha = 0f)), 0f, h), size = Size(this.size.width, h)) }) { list() }
+            // Nothing here shows behind the title as it slides away.
+            Column(Modifier.drawWithContent { clipRect(top = (slim() - under.intValue + gone()).toFloat(), bottom = this.size.height + 24.dp.toPx()) { this@drawWithContent.drawContent() } }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(caption, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp), style = Lab.copy(color = OnBrand), textAlign = TextAlign.Center)
                 chart()
-                if (figs.isEmpty()) Spacer(Modifier.height(24.dp)) else Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).fillMaxWidth().shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(Raised).height(IntrinsicSize.Min)) {
-                    figs.forEachIndexed { i, f ->
-                        if (i > 0) Box(Modifier.padding(vertical = 12.dp).width(1.dp).fillMaxHeight().background(Line))
-                        Column(Modifier.weight(1f).then(f.go?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier).semantics(true) {}.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(f.value, style = num(if (f.value.length > 9) 14 else 18, 24), maxLines = 1); Text(f.label, style = Sub, maxLines = 1)
-                        }
-                    }
-                }
+                if (card == null) Spacer(Modifier.height(24.dp)) else Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).fillMaxWidth().shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(Raised).height(cardHigh), Arrangement.Start, Alignment.CenterVertically, card)
+            }
+            // Takes touches, so nothing hidden behind the title can be tapped.
+            Row(Modifier.pointerInput(Unit) {}.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), Arrangement.SpaceBetween, Alignment.Bottom) { Box(Modifier.size(48.dp)) { lead?.invoke() }; Box(Modifier.size(48.dp)) { action() } }
+            Text(title, style = Title.copy(color = OnBrand), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Nrs.", style = num(22, 26, FontWeight.Medium, OnBrand), maxLines = 1)
+            Text(amount, style = num(size, 64, c = OnBrand).copy(letterSpacing = (-0.02).em), maxLines = 1)
+            Text("Nrs. $amount", style = num(16, 24, c = OnBrand), maxLines = 1)
+            // The top isn't part of the list, but dragging it scrolls the list all the same.
+            Spacer(Modifier.scrollable(s, Orientation.Vertical, reverseDirection = true))
+        }) { m, k ->
+            val w = k.maxWidth; val slim = slim(); val top = slim - 56.dp.roundToPx(); val free = Constraints(maxWidth = w)
+            val unit = m[4].measure(free); val digits = m[5].measure(free); val rest = m[1].measure(Constraints(minWidth = w, maxWidth = w))
+            val space = 8.dp.toPx(); val gap = 6.dp.toPx(); val small = m[6].measure(free)
+            // Side by side, the title and the amount fit between the two buttons.
+            val name = m[3].measure(Constraints(maxWidth = (w - 112.dp.toPx() - space - small.width).toInt().coerceAtLeast(0)))
+            under.intValue = top + (64.dp + high).roundToPx(); val full = under.intValue + rest.height
+            tall.intValue = full - if (card == null) 0 else 32.dp.roundToPx()
+            range.intValue = (full - slim - if (card == null) 0 else (8.dp + cardHigh).roundToPx()).coerceAtLeast(0)
+            val end = full - gone()
+            val body = m[0].measure(Constraints.fixed(w, (k.maxHeight - end).coerceAtLeast(0))); val buttons = m[2].measure(Constraints.fixed(w, slim)); val drag = m[7].measure(Constraints.fixed(w, end))
+            layout(w, k.maxHeight) {
+                // The big amount rises with everything below it, shrinking and fading in the middle before it reaches the title.
+                val up = (gone() / 50.dp.toPx()).coerceAtMost(1f); val by = 1 - 0.4f * up; val nameY = top + (32 - 4 * up).dp.toPx() - name.height / 2f
+                val line = top + 64.dp.toPx() + (high.toPx() - digits.height) / 2 + digits[FirstBaseline] - gone(); val at = (w - (unit.width + gap + digits.width) * by) / 2
+                body.place(0, end); drag.place(0, 0); rest.place(0, under.intValue - gone()); buttons.place(0, ((4 - 4 * up).dp.toPx()).roundToInt())
+                fun Placeable.put(x: Float, y: Float, by: Float = 1f, seen: Float = 1f) = placeWithLayer(0, 0) { translationX = x; translationY = y; scaleX = by; scaleY = by; alpha = seen; transformOrigin = TransformOrigin(0f, 0f) }
+                unit.put(at, line - unit[FirstBaseline] * by, by, 1 - up); digits.put(at + (unit.width + gap) * by, line - digits[FirstBaseline] * by, by, 1 - up)
+                val left = (w - name.width - (space + small.width) * join) / 2
+                name.put(left, nameY); small.put(left + name.width + space, nameY + name[FirstBaseline] - small[FirstBaseline], seen = join)
             }
         }
-        Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp), content = content)
+        add?.let { AddBtn(open, it) }
     }
-    // Keeps the clock and battery readable once the list has moved up behind them.
-    if (!top) Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.safeDrawing).background(Bg.copy(alpha = 0.85f)))
-    add?.let { AddBtn(top, it) }
+}
+
+const val DARK = 0.95f
+const val SOFT = 0.45f
+/** One place in a chart on the gold: its [bars] side by side, each an amount and how dark it is. [say] is read aloud. */
+class Spot(val label: String, val say: String, val bars: List<Pair<Long, Float>>, val on: Boolean = false, val pick: (() -> Unit)? = null)
+
+/** The chart on the gold, the same height on every tab so the gold lines up as they slide. */
+@Composable fun Spots(l: List<Spot>) = Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+    val max = l.maxOf { x -> x.bars.maxOfOrNull { it.first } ?: 0 }.coerceAtLeast(1); val h = 72.dp
+    l.forEach { x ->
+        Column(Modifier.weight(1f).then(x.pick?.let { Modifier.clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClick = it) } ?: Modifier)
+            .clearAndSetSemantics { if (x.say.isNotEmpty()) contentDescription = x.say; if (x.pick != null) selected = x.on }, horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(3.dp)) { x.bars.ifEmpty { listOf(0L to SOFT) }.forEach { (n, shade) ->
+                val round = RoundedCornerShape(if (x.bars.size > 2) 4.dp else 10.dp)
+                Box(Modifier.weight(1f).height(h).background(Slot, round), Alignment.BottomCenter) { Box(Modifier.fillMaxWidth().height(if (n == 0L) 0.dp else maxOf(6.dp, h * (n.toFloat() / max))).background(OnBrand.copy(alpha = shade), round)) }
+            } }
+            Text(x.label, Modifier.padding(top = 8.dp).height(lines(12, 16)), style = Sub.copy(color = OnBrand, fontWeight = if (x.on) FontWeight.Bold else null), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        }
+    }
 }

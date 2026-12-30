@@ -14,7 +14,10 @@ fun demo(): Ledger? {
         t(3, "Corner shop", "Incense", 250.0, ESEWA, 18, 5), t(3, "Lunch place", "Meals", 420.0, SID, 13, 10), t(3, "Momo House", "Snacks", 600.0, SID, 14, 5).copy(shares = mapOf("Hari" to 15000L, "Gita" to 20000L)), t(4, "Bike workshop", "Servicing", 1800.0, NABIL, 11, 20),
         t(5, "Tea and samosa", "Snacks", 230.0, ESEWA, 16, 0), t(6, "Petrol pump", "Petrol", 950.0, SID, 9, 15), t(6, "Freelance work", "Income", 12000.0, NABIL, 10, 0),
         t(8, "Sita", "Lent", 1000.0, ESEWA, 10, 0, "Sita"), t(9, "Ramesh", "Borrowed", 1500.0, ESEWA, 10, 0, "Ramesh"),
-        t(9, "Khaja Ghar", "Meals", 1650.0, SID, 12, 0), t(10, "Workshop", "Servicing", 1000.0, SID, 12, 0), t(17, "Client", "Income", 15000.0, NABIL, 12, 0), t(18, "Shop", "Groceries", 6100.0, SID, 12, 0)))
+        t(9, "Khaja Ghar", "Meals", 1650.0, SID, 12, 0), t(10, "Workshop", "Servicing", 1000.0, SID, 12, 0), t(17, "Client", "Income", 15000.0, NABIL, 12, 0), t(18, "Shop", "Groceries", 6100.0, SID, 12, 0),
+        // Older months and last year, for picking dates.
+        t(41, "Shop", "Groceries", 5200.0, SID, 12, 0), t(47, "Client", "Income", 15000.0, NABIL, 12, 0), t(75, "Workshop", "Servicing", 2400.0, SID, 12, 0), t(130, "Petrol pump", "Petrol", 1900.0, SID, 9, 15),
+        t(215, "Shop", "Groceries", 7300.0, SID, 12, 0), t(390, "Khaja Ghar", "Meals", 1250.0, SID, 12, 0), t(420, "Petrol pump", "Petrol", 900.0, SID, 9, 15)))
 }
 
 /** Lets a screenshot script open any screen: am start --es screen trends */
