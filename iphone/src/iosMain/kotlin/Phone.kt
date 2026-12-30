@@ -52,16 +52,18 @@ private val LocalPinned = compositionLocalOf<Pinned?> { null }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun Bottom(close: () -> Unit, secret: Boolean = false, unsaved: Pair<String, String>? = null, content: @Composable ColumnScope.() -> Unit) {
     val gone by rememberUpdatedState(LocalGone.current); val lose by rememberUpdatedState(unsaved); var sure by remember { mutableStateOf(false) }
-    val focus = LocalFocusManager.current; val pinned = remember { Pinned() }
+    val outside = LocalFocusManager.current; var focus by remember { mutableStateOf(outside) }; val pinned = remember { Pinned() }
     fun leave() { focus.clearFocus(); if (lose != null) sure = true else close() }
     val state = rememberModalBottomSheetState(true); val scope = rememberCoroutineScope()
     if (gone == null) DisposableEffect(Unit) { panels++; onDispose { panels-- } }
-    // Pulled down with something typed: the panel comes back up behind the question.
-    ModalBottomSheet({ if (lose == null || gone != null) close() else { leave(); scope.launch { state.show() } } }, Modifier.statusBarsPadding().graphicsLayer { alpha = if (gone != null && !state.isVisible) 0f else 1f }, sheetState = state, containerColor = Card, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), scrimColor = Color(0x99000000),
+    // Pulled down with something typed: the panel comes back up, then asks.
+    ModalBottomSheet({ if (lose == null || gone != null) close() else { focus.clearFocus(); platform.Foundation.NSLog("ASK pulled down"); scope.launch { try { state.show() } finally { platform.Foundation.NSLog("ASK now"); sure = true } } } }, Modifier.statusBarsPadding().graphicsLayer { alpha = if (gone != null && !state.isVisible) 0f else 1f }, sheetState = state, containerColor = Card, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), scrimColor = Color(0x99000000),
         contentWindowInsets = { WindowInsets(0) }, dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 20.dp).size(32.dp, 4.dp).background(Outline, CircleShape)) }) {
-        if (gone != null) LaunchedEffect(Unit) { focus.clearFocus(); try { state.hide() } finally { gone?.invoke() } }
-        // Scrolling the panel puts the keyboard away, as in Apple's own apps.
-        val nest = remember { object : NestedScrollConnection { override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset { if (source == NestedScrollSource.UserInput && available.y != 0f) focus.clearFocus(); return Offset.Zero } } }
+        if (gone != null) LaunchedEffect(Unit) { try { state.hide() } finally { gone?.invoke() } }
+        // The panel has its own focus: the one outside can't put its keyboard away.
+        val inside = LocalFocusManager.current; SideEffect { focus = inside }
+        // Scrolling the panel puts the keyboard away, as in Apple's own apps. Pulling it down doesn't.
+        val nest = remember { object : NestedScrollConnection { override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { if (source == NestedScrollSource.UserInput && consumed.y != 0f) focus.clearFocus(); return Offset.Zero } } }
         CompositionLocalProvider(LocalPinned provides pinned, LocalLeave provides ::leave) {
             Column((if (gone != null) Modifier.still() else Modifier).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom)).padding(horizontal = 16.dp)) {
                 Column(Modifier.weight(1f, false).nestedScroll(nest).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), Arrangement.spacedBy(16.dp), content = content)
@@ -69,7 +71,7 @@ private val LocalPinned = compositionLocalOf<Pinned?> { null }
             }
         }
     }
-    if (sure) lose?.let { (ask, what) -> Discard(ask, what, { sure = false }) { sure = false; close() } }
+    if (sure) lose?.let { (ask, what) -> Discard(ask, what, { platform.Foundation.NSLog("ASK kept"); sure = false }) { sure = false; close() } }
 }
 
 /** Asked over the panel, so what was typed is still there behind it. */

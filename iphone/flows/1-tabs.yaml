@@ -2,7 +2,7 @@ appId: np.dhukuti
 ---
 - assertVisible: Dhukuti
 - takeScreenshot: 1-home
-- tapOn: Trends
+- tapOn: { text: Trends, retryTapIfNoChange: true }
 - waitForAnimationToEnd
 - takeScreenshot: 1-trends
 - tapOn: Friends

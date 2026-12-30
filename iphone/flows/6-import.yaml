@@ -2,7 +2,7 @@ appId: np.dhukuti
 ---
 - assertVisible: Set up Dhukuti
 - takeScreenshot: 6-first
-- tapOn: "Siddhartha.*"
+- tapOn: { text: "Siddhartha.*", retryTapIfNoChange: true }
 - waitForAnimationToEnd
 - takeScreenshot: 6-guide
 - tapOn: Choose files

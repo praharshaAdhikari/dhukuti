@@ -16,10 +16,10 @@ if [ -n "$files" ]; then mkdir -p "$(dirname "$files")/File Provider Storage"; c
 set +e
 for n in ${*:-$(cd flows; ls *.yaml | sed s/.yaml//)}; do
     f=flows/$n.yaml; real=; [ $n = 6-import ] && real=-real
-    xcrun simctl terminate $phone $id 2>/dev/null; xcrun simctl launch $phone $id $real || bad=1; sleep 4
+    xcrun simctl terminate $phone $id 2>/dev/null; xcrun simctl launch --console-pty $phone $id $real > "$out/$n.log" 2>&1 & sleep 6
     xcrun simctl io $phone recordVideo --codec h264 --force "$out/$n.mp4" 2>/dev/null & film=$!; sleep 1
     maestro --udid=$phone test --test-output-dir "$out/$n" "$f" || { bad=1; xcrun simctl io $phone screenshot "$out/$n-failed.png"; maestro --udid=$phone hierarchy > "$out/$n-failed.json" 2>/dev/null; }
-    sleep 1; find "$out/$n" \( -name device-simulator.log -o -name maestro.log \) -exec sh -c 'grep -a "BACK " "$1" | cut -c1-200 | head -60; rm "$1"' _ {} \;; kill -INT $film; wait $film
+    sleep 1; find "$out/$n" -name device-simulator.log -delete; grep -aE "BACK |ASK " "$out/$n.log" | cut -c1-200 | head -60; kill -INT $film; wait $film
 done
 cp ~/Library/Logs/DiagnosticReports/Dhukuti* "$out" 2>/dev/null
 exit $bad

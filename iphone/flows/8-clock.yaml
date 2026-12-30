@@ -1,6 +1,6 @@
 appId: np.dhukuti
 ---
-- tapOn: Activity
+- tapOn: { text: Activity, retryTapIfNoChange: true }
 - waitForAnimationToEnd
 - swipe: { start: "50%, 80%", end: "50%, 25%" }
 - swipe: { start: "50%, 80%", end: "50%, 25%" }

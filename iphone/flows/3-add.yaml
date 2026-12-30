@@ -1,6 +1,6 @@
 appId: np.dhukuti
 ---
-- tapOn: Add a payment
+- tapOn: { text: Add a payment, retryTapIfNoChange: true }
 - waitForAnimationToEnd
 - takeScreenshot: 3-new
 - inputText: "450"

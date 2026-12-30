@@ -1,6 +1,6 @@
 appId: np.dhukuti
 ---
-- tapOn: Settings
+- tapOn: { text: Settings, retryTapIfNoChange: true }
 - waitForAnimationToEnd
 - takeScreenshot: 7-settings
 - tapOn: Dark

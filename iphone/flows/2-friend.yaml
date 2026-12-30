@@ -1,6 +1,6 @@
 appId: np.dhukuti
 ---
-- tapOn: Friends
+- tapOn: { text: Friends, retryTapIfNoChange: true }
 - tapOn: "Maya.*"
 - waitForAnimationToEnd
 - assertVisible: Maya owes you
