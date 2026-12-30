@@ -18,8 +18,8 @@ swiftc -o build/edge flows/edge.swift
 defaults write com.apple.iphonesimulator ShowChrome -bool false; open -a Simulator --args -CurrentDeviceUDID $phone; sleep 8
 back() {
     until [ -n "$(find "$out/2-friend" -name 2-friend.png 2>/dev/null)" ]; do sleep 1; done; sleep 2
-    build/edge 0 0.25 2.5; sleep 2; xcrun simctl io $phone screenshot "$out/2-after-short-drag.png"; screencapture -x "$out/2-desktop.png"
-    build/edge 0 0.9 0.9
+    open -a Simulator; sleep 1; build/edge 5 0.25 2.5; sleep 2; xcrun simctl io $phone screenshot "$out/2-after-short-drag.png"; screencapture -x "$out/2-desktop.png"
+    for x in 5 4 7 3; do grep -aq "BACK done" "$out/2-friend.log" || { build/edge $x 0.9 0.9; sleep 4; }; done
 }
 set +e
 for n in ${*:-$(cd flows; ls *.yaml | sed s/.yaml//)}; do
