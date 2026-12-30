@@ -15,13 +15,16 @@ internal fun chosen(u: NSURL): Chosen = {
     (u.lastPathComponent ?: "File") to runCatching { readFile(path, MAX_FILE) }.getOrNull().also { if ("Inbox/" in path) NSFileManager.defaultManager.removeItemAtPath(path, null) }
 }
 
-private object Picker : NSObject(), UIDocumentPickerDelegateProtocol {
+private class Picker : NSObject(), UIDocumentPickerDelegateProtocol {
     override fun documentPicker(controller: UIDocumentPickerViewController, didPickDocumentsAtURLs: List<*>) { Import.shared = didPickDocumentsAtURLs.filterIsInstance<NSURL>().map(::chosen) }
 }
+
+/** Kept here because the file screen doesn't keep it. */
+private val picker = Picker()
 
 /** Apple's own file screen. Any kind of file can be chosen, as on Android: a wrong one gets a clear answer. */
 internal fun chooseFiles() {
     val p = UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeItem), asCopy = true)
-    p.allowsMultipleSelection = true; p.delegate = Picker
+    p.allowsMultipleSelection = true; p.delegate = picker
     UIApplication.sharedApplication.delegate?.window?.rootViewController?.presentViewController(p, true, null)
 }
