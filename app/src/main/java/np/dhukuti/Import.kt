@@ -19,8 +19,8 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
-/** Accounts whose files can be read, and what kind of file each one gives. */
-val IMPORTS = mapOf(ESEWA to "Excel file", SID to "PDF file", NABIL to "PDF file", GIME to "PDF file", SANIMA to "PDF file")
+/** Accounts whose files can be read, and what kind of file each one gives. Alphabetical. */
+val IMPORTS = mapOf(ESEWA to "Excel file", GIME to "PDF file", NABIL to "PDF file", SANIMA to "PDF file", SID to "PDF file")
 private const val MAX_FILE = 8 * 1024 * 1024
 
 /** A chosen file. [rows] are its payments and whether each is new. [gap] names the days missing before it. */
@@ -84,7 +84,7 @@ fun late(today: LocalDate) = IMPORTS.keys.mapNotNull { a -> reached(a)?.let { a 
     }
 }
 
-@Composable private fun Mark(ok: Boolean) { val c = if (ok) Good.first to Good.second else CATS.getValue(UNSORTED).let { it.bg to it.fg }; Disc(c.first) { Ic(if (ok) R.drawable.check else R.drawable.warning, c.second, 20.dp) } }
+@Composable private fun Mark(ok: Boolean) { val c = if (ok) Good.first to Good.second else Warn; Disc(c.first) { Ic(if (ok) R.drawable.check else R.drawable.warning, c.second, 20.dp) } }
 
 @Composable private fun Count(label: String, n: Int, sub: String) = Box24 { Text(label, style = Lab); Text("$n", style = num(48, 56)); Text(sub, style = Sub) }
 
@@ -154,7 +154,7 @@ fun late(today: LocalDate) = IMPORTS.keys.mapNotNull { a -> reached(a)?.let { a 
             l.forEach { (t, new) ->
                 Box(Modifier.alpha(if (new) 1f else 0.55f)) {
                     Item({ CatIcon(t.cat ?: UNSORTED) }, title(t), (if (new) t.cat ?: UNSORTED else "Already saved") + if (t.minute >= 0) " · " + clock(t.minute) else "") {
-                        Text(sign(t) + full(t.paisa), style = Amt.copy(color = if (sign(t) == "+") GreenT else Ink), maxLines = 1)
+                        Text(sign(t) + full(t.paisa), style = Amt.copy(color = tone(sign(t))), maxLines = 1)
                     }
                 }
             }

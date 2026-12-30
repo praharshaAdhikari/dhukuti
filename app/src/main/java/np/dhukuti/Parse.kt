@@ -5,10 +5,11 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 const val ESEWA = "eSewa"; const val SID = "Siddhartha"; const val NABIL = "Nabil"; const val GIME = "Global IME"; const val SANIMA = "Sanima"; const val CASH = "Cash"
+/** Alphabetical by account, which is the order every screen lists them in. */
 val APPS = mapOf(
-    "com.f1soft.esewa" to ESEWA, "com.f1soft.banksmart.siddhartha" to SID,
-    "com.f1soft.nabilmbank" to NABIL, "com.swifttechnology.globalsmart" to GIME,
-    "com.f1soft.sanimamobilebanking" to SANIMA,
+    "com.f1soft.esewa" to ESEWA, "com.swifttechnology.globalsmart" to GIME,
+    "com.f1soft.nabilmbank" to NABIL, "com.f1soft.sanimamobilebanking" to SANIMA,
+    "com.f1soft.banksmart.siddhartha" to SID,
 )
 
 /** One payment as a screen or notification shows it. [dir]: -1 out, 1 in, 0 when the screen does not say. */

@@ -57,6 +57,7 @@ object Store {
         if ("since" !in kv) put("since", LocalDate.now().minusDays(6).toString())
         data = demo()?.also { isDemo = true } ?: Ledger(rows, rules, opens)
         saved = ledger.rows.toMap()
+        if ("linked" !in kv) put("linked", inUse(data.rows.values, kv).joinToString(","))
         // Loans saved before notes existed are asked about once, then listed on Home until each has one.
         if ("notes" !in kv) { put("notes", ledger.rows.values.filter { it.noteless }.joinToString(",") { "${it.id}" }); askNotes = noteless().isNotEmpty() }
     }
@@ -77,25 +78,30 @@ object Store {
     /** Saves the statements you chose, however old their payments are. Returns the new payments. */
     fun import(files: List<Statement>): List<Long> {
         if (undecided) put("source", "import")   // a file shared to Dhukuti before the first screen was answered
+        files.map { it.acct }.distinct().forEach { link(it, true) }
         val new = files.flatMap { f -> ledger.addEach(f.page).filter { it.second }.map { it.first } }
         save()
         for (f in files) if (upto(f.acct)?.let { it < f.until } != false) put("upto.${f.acct}", f.until.toString())
         return new
     }
     /** Nobody has chosen between files and screen reading yet. Phones that already hold payments were reading the screen. */
-    val undecided get() = BuildConfig.CHOICE && "source" !in kv && ledger.rows.isEmpty()
+    val undecided get() = !BuildConfig.IMPORT_ONLY && "source" !in kv && ledger.rows.isEmpty()
     /** Payments come only from statement files. */
-    val importing get() = tick.let { BuildConfig.IMPORT_ONLY || undecided || BuildConfig.CHOICE && kv["source"] == "import" }
+    val importing get() = tick.let { BuildConfig.IMPORT_ONLY || undecided || kv["source"] == "import" }
     fun setImporting(on: Boolean) { put("source", if (on) "import" else "screen"); tick++ }
+
+    /** The accounts you chose. Dhukuti opens and reads only these. */
+    val linked get() = tick.let { val on = kv["linked"].orEmpty().split(","); APPS.values.filter { it in on } }
+    fun link(acct: String, on: Boolean) { put("linked", (if (on) linked + acct else linked - acct).distinct().joinToString(",")); tick++ }
+    /** The accounts that have a balance to show. A statement can come from any of them. */
+    val accounts get() = if (importing) APPS.values.toList() else linked
 
     /** The moment an account's imported statements reach. Payments after it are still to come. */
     fun upto(acct: String) = kv["upto.$acct"]?.let(LocalDateTime::parse)
 
-    /** Notes when an app's history was last read and how far back it went. */
-    fun seen(acct: String, oldest: LocalDate?) {
+    /** Notes when an app's history was last read. */
+    fun seen(acct: String) {
         put("read.$acct", LocalDateTime.now().withNano(0).toString())
-        val was = kv["back.$acct"]?.let(LocalDate::parse)
-        if (oldest != null && (was == null || oldest < was)) put("back.$acct", oldest.toString())
         tick++
     }
     fun lastRead(acct: String) = kv["read.$acct"]?.let(LocalDateTime::parse)
@@ -114,7 +120,6 @@ object Store {
     fun setKeep(acct: String, paisa: Long) { put("keep.$acct", "$paisa"); tick++ }
     /** Below zero when the account holds less than it has to. */
     fun free(acct: String) = balance(acct)?.minus(keep(acct))
-    fun readBackTo(acct: String) = kv["back.$acct"]?.let(LocalDate::parse)
 
     /** Saved passwords: the encrypted text, whose passwords it holds, and whether to use them. Only [Vault] can open it. */
     val vault get() = kv["vault"]
@@ -133,9 +138,10 @@ object Store {
 
     fun edit(id: Long, paisa: Long, cat: String, note: String, friend: String, what: String = "") { ledger.edit(id, paisa, cat, note, friend, what); save() }
 
-    fun addByHand(name: String, paisa: Long, cat: String, note: String, friend: String, what: String = "") {
+    fun addByHand(name: String, paisa: Long, cat: String, note: String, friend: String, what: String = "", shares: Map<String, Long> = emptyMap()) {
+        require(shares.values.all { it > 0 } && shares.values.sum() <= paisa) { "shares do not fit the payment" }
         val now = LocalDateTime.now(); val id = ledger.nextId()
-        ledger.rows[id] = Txn(id, CASH, now.toLocalDate(), now.hour * 60 + now.minute, name, name, paisa, if (cat in COMING_IN) 1 else -1, cat = cat, note = note, friend = friend, locked = true, what = what)
+        ledger.rows[id] = Txn(id, CASH, now.toLocalDate(), now.hour * 60 + now.minute, name, name, paisa, if (cat in COMING_IN) 1 else -1, cat = cat, note = note, friend = friend, locked = true, shares = shares, what = what)
         save()
     }
 

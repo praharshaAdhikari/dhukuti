@@ -20,7 +20,6 @@ android {
         buildConfigField 'long', 'KEEP_SIDDHARTHA', "${local.getProperty('keep.siddhartha', '0')}L"
         buildConfigField 'boolean', 'PASSWORDS', 'true'
         buildConfigField 'boolean', 'IMPORT_ONLY', 'false'
-        buildConfigField 'boolean', 'CHOICE', 'false'
     }
     buildTypes {
         debug { applicationIdSuffix '.demo' }   // sample data for checking the screens; the real app is the release build
@@ -37,7 +36,6 @@ android {
             applicationIdSuffix '.friends'
             buildConfigField 'long', 'KEEP_SIDDHARTHA', '0L'
             buildConfigField 'boolean', 'PASSWORDS', 'false'
-            buildConfigField 'boolean', 'CHOICE', 'true'
         }
         // For a store: payments come only from statement files. src/store/AndroidManifest.xml takes the readers out.
         // shortcut: signed with the debug key and named .store; choose the final name and key before the first upload.
@@ -45,7 +43,6 @@ android {
             initWith friends
             applicationIdSuffix '.store'
             buildConfigField 'boolean', 'IMPORT_ONLY', 'true'
-            buildConfigField 'boolean', 'CHOICE', 'false'
         }
     }
     sourceSets {
