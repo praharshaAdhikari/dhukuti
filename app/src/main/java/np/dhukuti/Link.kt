@@ -48,7 +48,7 @@ fun inUse(rows: Collection<Txn>, kv: Map<String, String>) = APPS.values.filter {
         ListCard {
             ready.forEach { a ->
                 val on = a in Store.linked; val tap = { if (on) open(a) else Store.link(a, true) }
-                Item({ Letter(a) }, a, if (a in missing) "App not on this phone" else null, onClick = tap) { Chip(if (on) "Linked" else "Link", on, 16.dp, Pri, onClick = tap) }
+                Item({ Letter(a) }, a, if (a in missing) "App not on this phone" else null, onClick = tap) { Chip(if (on) "Linked" else "Link", on, 16.dp, Acc, onClick = tap) }
             }
         }
     }
@@ -73,9 +73,9 @@ fun inUse(rows: Collection<Txn>, kv: Map<String, String>) = APPS.values.filter {
     val c = LocalContext.current; val has = BuildConfig.PASSWORDS && acct in Store.vaultHas
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { Text(acct, style = Head); Text(lastRead(listOf(acct), today), style = Sub) }
     ListCard(Track) {
-        Item({ Ic(R.drawable.sync, Pri) }, "Update now", if (reader) "Only this account" else "Turn screen reading on first", onClick = { close(); if (reader) update(c, listOf(acct)) else setup() })
-        Item({ Ic(R.drawable.visibility, Pri) }, "Open the app", "Scroll its statement yourself", onClick = { openApp(c, acct) })
-        if (BuildConfig.PASSWORDS && acct in CAN_SIGN_IN) Item({ Ic(R.drawable.key, Pri) }, "Saved password",
+        Item({ Ic(R.drawable.sync, Acc) }, "Update now", if (reader) "Only this account" else "Turn screen reading on first", onClick = { close(); if (reader) update(c, listOf(acct)) else setup() })
+        Item({ Ic(R.drawable.visibility, Acc) }, "Open the app", "Scroll its statement yourself", onClick = { openApp(c, acct) })
+        if (BuildConfig.PASSWORDS && acct in CAN_SIGN_IN) Item({ Ic(R.drawable.key, Acc) }, "Saved password",
             if (!has) "None, waits for your fingerprint" else if (Store.bad(acct)) "Didn't sign in last time. Enter it again" else if (Store.signsIn) "Saved. Tap to change it" else "Saved, but not in use", onClick = password) { Ic(R.drawable.chevron_right) }
     }
     Btn("Unlink", false, color = Bad) { Store.link(acct, false); Sync.outcomes.remove(acct); close() }
@@ -87,7 +87,7 @@ fun inUse(rows: Collection<Txn>, kv: Map<String, String>) = APPS.values.filter {
     Text("Sign in with", style = Head)
     ListCard(Track) {
         Item({ Disc(Info.first) { Ic(R.drawable.fingerprint, Info.second, 20.dp) } }, "Fingerprint", "You touch the sensor for each app", onClick = { Store.setSignsIn(false); close() }) { Radio(!pw) }
-        Item({ Disc(Bad) { Ic(R.drawable.key, OnPri, 20.dp) } }, "Saved passwords", if (able) "Dangerous. Dhukuti signs in for you" else "Not for the accounts you linked",
+        Item({ Disc(Bad) { Ic(R.drawable.key, OnBad, 20.dp) } }, "Saved passwords", if (able) "Dangerous. Dhukuti signs in for you" else "Not for the accounts you linked",
             onClick = if (able) ({ if (has.isEmpty()) danger() else { Store.setSignsIn(true); close() } }) else null) { Radio(pw) }
     }
     val not = own.filter { it !in CAN_SIGN_IN }

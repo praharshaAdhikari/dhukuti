@@ -1,5 +1,7 @@
 package np.dhukuti
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDate
@@ -304,5 +306,14 @@ class LedgerTest {
         assertEquals(listOf(SID), inUse(l.rows.values, emptyMap()))
         assertEquals(listOf(ESEWA, GIME, NABIL, SANIMA), inUse(emptyList(), mapOf("bal.$GIME" to "", "read.$SANIMA" to "", "upto.$ESEWA" to "", "vault.has" to NABIL, "keep.$SID" to "")))
         assertEquals(emptyList<String>(), inUse(emptyList(), mapOf("vault.has" to "")))
+    }
+
+    @Test fun textIsReadableInLightAndDark() {
+        fun apart(a: Color, b: Color) = listOf(a.luminance(), b.luminance()).sorted().let { (lo, hi) -> (hi + 0.05f) / (lo + 0.05f) }
+        try { for (day in listOf(false, true)) {
+            light = day
+            listOf("ink" to (Ink to Bg), "small" to (Ink3 to Bg), "small on a card" to (Ink3 to Card), "small in a sheet" to (Ink3 to Track), "link" to (Acc to Card), "link on the page" to (Acc to Bg), "red" to (Bad to Card), "income" to (GreenT to Card),
+                "chosen" to (OnPill to Pill), "button" to (OnPri to Pri), "tea" to CATS.getValue("Tea").let { it.fg to it.bg }, "income icon" to Good, "to sort" to Warn, "risk" to (OnBad to Bad), *Gold.map { "on the gold" to (OnBrand to it.second) }.toTypedArray()).forEach { (n, c) -> assertTrue("$n, light $day: ${apart(c.first, c.second)}", apart(c.first, c.second) >= 4.5f) }
+        } } finally { light = false }
     }
 }

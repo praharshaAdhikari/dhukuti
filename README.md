@@ -45,6 +45,9 @@ All names and amounts in the screenshots are made up.
 - Money in and out over the last 4 weeks, what you kept, and each category compared with last week.
 - The balance of each account and the total. An amount that must stay in an account can be left out of what you have to spend.
 
+**Look**
+- Auto, light or dark, picked in Settings. Auto follows the phone.
+
 **Updating**
 - You link the accounts you use, and Dhukuti opens and reads only those. Unlinking one keeps its payments.
 - Updates all your accounts, or just one when only that one has changed.

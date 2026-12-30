@@ -294,7 +294,7 @@ private class Bar(private val c: AccessibilityService) {
     private fun dp(n: Int) = (n * d).toInt()
     private fun round(fill: Int, r: Int, line: Int? = null) = GradientDrawable().apply { setColor(fill); cornerRadius = dp(r).toFloat(); line?.let { setStroke(dp(1), it) } }
     private fun words(size: Float, color: Int, font: Int) = TextView(c).apply { textSize = size; setTextColor(color); typeface = c.resources.getFont(font); maxLines = 1; includeFontPadding = false }
-    private fun chip(s: String, go: () -> Unit) = words(14f, Pri.toArgb(), R.font.gsans_500).apply {
+    private fun chip(s: String, go: () -> Unit) = words(14f, Acc.toArgb(), R.font.gsans_500).apply {
         text = s; gravity = Gravity.CENTER; setPadding(dp(14), 0, dp(14), 0); background = round(0, 16, 0xFF5F6368.toInt()); setOnClickListener { go() }
     }
     private val icon = ImageView(c).apply { setPadding(dp(10), dp(10), dp(10), dp(10)); background = round(Info.first.toArgb(), 20); setColorFilter(Info.second.toArgb()) }

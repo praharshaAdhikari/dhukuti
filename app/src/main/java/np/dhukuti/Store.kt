@@ -90,6 +90,10 @@ object Store {
     val importing get() = tick.let { BuildConfig.IMPORT_ONLY || undecided || kv["source"] == "import" }
     fun setImporting(on: Boolean) { put("source", if (on) "import" else "screen"); tick++ }
 
+    /** Which of [LOOKS] was picked in Settings. Android does the switching; this only remembers which one to mark. */
+    val look get() = tick.let { kv["look"]?.toInt() ?: 0 }
+    fun setLook(i: Int) { put("look", "$i"); tick++ }
+
     /** The accounts you chose. Dhukuti opens and reads only these. */
     val linked get() = tick.let { val on = kv["linked"].orEmpty().split(","); APPS.values.filter { it in on } }
     fun link(acct: String, on: Boolean) { put("linked", (if (on) linked + acct else linked - acct).distinct().joinToString(",")); tick++ }
