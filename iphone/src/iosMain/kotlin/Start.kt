@@ -66,16 +66,17 @@ private class Root : UIViewController(null, null), UIScrollViewDelegateProtocol 
     override fun viewDidLoad() {
         super.viewDidLoad()
         addChildViewController(app)
-        clock.delegate = this; clock.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentBehavior.UIScrollViewContentInsetAdjustmentNever
+        clock.delegate = this; clock.accessibilityElementsHidden = true; clock.showsVerticalScrollIndicator = false; clock.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentBehavior.UIScrollViewContentInsetAdjustmentNever
         view.addSubview(clock); view.addSubview(app.view)
         app.didMoveToParentViewController(this)
-        MainScope().launch { snapshotFlow { darkClocks > 0 || light }.collect { setNeedsStatusBarAppearanceUpdate() } }
+        MainScope().launch { snapshotFlow { darkText() }.collect { setNeedsStatusBarAppearanceUpdate() } }
     }
     override fun viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         app.view.setFrame(view.bounds); clock.setFrame(view.bounds)
         view.bounds.useContents { clock.setContentSize(CGSizeMake(size.width, size.height + 10)) }; clock.setContentOffset(CGPointMake(0.0, 5.0))
     }
-    override fun preferredStatusBarStyle() = if (darkClocks > 0 || light) UIStatusBarStyleDarkContent else UIStatusBarStyleLightContent
+    private fun darkText() = panels == 0 && (darkClocks > 0 || light)
+    override fun preferredStatusBarStyle() = if (darkText()) UIStatusBarStyleDarkContent else UIStatusBarStyleLightContent
     override fun scrollViewShouldScrollToTop(scrollView: UIScrollView): Boolean { toTop++; return false }
 }

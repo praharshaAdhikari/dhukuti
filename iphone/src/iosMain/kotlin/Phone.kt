@@ -19,6 +19,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import platform.Foundation.NSProcessInfo
 import platform.Foundation.isLowPowerModeEnabled
 import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
@@ -32,6 +33,9 @@ internal const val PHONE = "iPhone"
 /** How many things on the screen want a dark clock and battery. */
 internal var darkClocks by mutableIntStateOf(0)
 @Composable internal fun DarkClock() = DisposableEffect(Unit) { darkClocks++; onDispose { darkClocks-- } }
+
+/** How many panels are open. They darken the top of the screen. */
+internal var panels by mutableIntStateOf(0)
 
 internal val LocalGone = compositionLocalOf<(() -> Unit)?> { null }
 
@@ -50,8 +54,10 @@ private val LocalPinned = compositionLocalOf<Pinned?> { null }
     val gone by rememberUpdatedState(LocalGone.current); val lose by rememberUpdatedState(unsaved); var sure by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current; val pinned = remember { Pinned() }
     fun leave() { focus.clearFocus(); if (lose != null) sure = true else close() }
-    val state = rememberModalBottomSheetState(true) { to -> (to != SheetValue.Hidden || lose == null || gone != null).also { if (!it) { focus.clearFocus(); sure = true } } }
-    ModalBottomSheet(close, Modifier.statusBarsPadding().graphicsLayer { alpha = if (gone != null && !state.isVisible) 0f else 1f }, sheetState = state, containerColor = Card, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), scrimColor = Color(0x99000000),
+    val state = rememberModalBottomSheetState(true); val scope = rememberCoroutineScope()
+    if (gone == null) DisposableEffect(Unit) { panels++; onDispose { panels-- } }
+    // Pulled down with something typed: the panel comes back up behind the question.
+    ModalBottomSheet({ if (lose == null || gone != null) close() else { leave(); scope.launch { state.show() } } }, Modifier.statusBarsPadding().graphicsLayer { alpha = if (gone != null && !state.isVisible) 0f else 1f }, sheetState = state, containerColor = Card, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), scrimColor = Color(0x99000000),
         contentWindowInsets = { WindowInsets(0) }, dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 20.dp).size(32.dp, 4.dp).background(Outline, CircleShape)) }) {
         if (gone != null) LaunchedEffect(Unit) { focus.clearFocus(); try { state.hide() } finally { gone?.invoke() } }
         // Scrolling the panel puts the keyboard away, as in Apple's own apps.
@@ -63,7 +69,7 @@ private val LocalPinned = compositionLocalOf<Pinned?> { null }
             }
         }
     }
-    if (sure) lose?.let { (ask, what) -> Discard(ask, what, { sure = false }, close) }
+    if (sure) lose?.let { (ask, what) -> Discard(ask, what, { sure = false }) { sure = false; close() } }
 }
 
 /** Asked over the panel, so what was typed is still there behind it. */

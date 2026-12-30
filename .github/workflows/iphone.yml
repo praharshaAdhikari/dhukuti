@@ -16,32 +16,42 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
-        with: { distribution: temurin, java-version: 21 }
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - uses: actions/cache@v6
+        with: { path: ~/.konan, key: "konan-${{ hashFiles('iphone/build.gradle') }}" }
       - run: ./gradlew -p iphone iosSimulatorArm64Test --console=plain
   app:
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 30
+    strategy:
+      matrix: { for: [IosArm64, IosSimulatorArm64] }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
-        with: { distribution: temurin, java-version: 21 }
-      - run: ./gradlew -p iphone linkReleaseExecutableIosArm64 --console=plain
-      - run: iphone/app/pack.sh IosArm64
-      # Not signed. Whoever installs it signs it with their own Apple ID.
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - uses: actions/cache@v6
+        with: { path: ~/.konan, key: "konan-${{ hashFiles('iphone/build.gradle') }}" }
+      - run: ./gradlew -p iphone linkReleaseExecutable${{ matrix.for }} --console=plain
+      - run: iphone/app/pack.sh ${{ matrix.for }}
+      # Not signed. Whoever installs it signs it with their own Apple account.
       - uses: actions/upload-artifact@v7
-        with: { name: Dhukuti-ipa, path: iphone/build/app/IosArm64/Dhukuti.ipa }
+        with: { name: "Dhukuti-${{ matrix.for }}", path: "iphone/build/app/${{ matrix.for }}/Dhukuti.ipa" }
   film:
+    needs: app
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { flows: ['1-tabs 8-clock', '2-friend 7-look', '3-add 5-discard', '4-split 6-import'] }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 21 }
-      - run: ./gradlew -p iphone linkReleaseExecutableIosSimulatorArm64 --console=plain
-      - run: iphone/app/pack.sh IosSimulatorArm64
+      - uses: actions/download-artifact@v8
+        with: { name: Dhukuti-IosSimulatorArm64, path: iphone/build/app/IosSimulatorArm64 }
       - run: curl -fsSL https://get.maestro.mobile.dev | bash && echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
         env: { MAESTRO_VERSION: 2.14.0 }
-      - run: iphone/flows/film.sh
+      - run: iphone/flows/film.sh ${{ matrix.flows }}
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: film, path: iphone/build/film }
+        with: { name: "film-${{ matrix.flows }}", path: iphone/build/film }

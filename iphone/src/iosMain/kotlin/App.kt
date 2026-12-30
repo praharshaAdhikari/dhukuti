@@ -39,8 +39,8 @@ internal var resumed by mutableIntStateOf(0)
     fun go(p: String) { if (p in TABS) tab = p else { if (p == "import") into = page; open[tab] = open[tab].orEmpty() + p } }
     fun back() { open[tab] = open[tab].orEmpty().dropLast(1) }
     fun home() { open -= "home"; tab = "home" }
-    // Files that were chosen, or shared from another app.
-    LaunchedEffect(Import.shared) { val l = Import.shared; if (l.isNotEmpty()) { Import.shared = emptyList(); Import.open(l, ::statement); ask = Check } }
+    // Files that were chosen, or shared from another app. Emptied last, as a change to the list stops the reading.
+    LaunchedEffect(Import.shared) { val l = Import.shared; if (l.isNotEmpty()) { Import.open(l, ::statement); ask = Check; Import.shared = emptyList() } }
     Box(Modifier.fillMaxSize().background(Bg)) {
         Pages(page, ::up, { it != "first" }, ::back, ::go, { Tabs(TABS.first { tab == it }) { if (it != tab) tab = it else if (open[it].isNullOrEmpty()) toTop++ else open -= it } }) { p ->
             CompositionLocalProvider(LocalBefore provides when { p in TABS || p == "first" -> null; up(p) == "setup" -> "Settings"; else -> up(p).replaceFirstChar(Char::uppercase) }) {

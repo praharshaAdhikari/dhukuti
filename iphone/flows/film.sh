@@ -3,7 +3,7 @@
 # The videos and pictures land in build/film. Everything in them is made up.
 cd "$(dirname "$0")/.."; out=$PWD/build/film; rm -rf "$out"; mkdir -p "$out"
 export MAESTRO_CLI_NO_ANALYTICS=true MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true MAESTRO_DISABLE_UPDATE_CHECK=true MAESTRO_DRIVER_STARTUP_TIMEOUT=240000
-app=build/app/IosSimulatorArm64/Payload/Dhukuti.app; id=np.dhukuti; bad=0
+unzip -qo build/app/IosSimulatorArm64/Dhukuti.ipa -d "$out/.."; app=build/Payload/Dhukuti.app; id=np.dhukuti; bad=0
 set -e
 phone=$(xcrun simctl create Dhukuti com.apple.CoreSimulator.SimDeviceType.iPhone-15 com.apple.CoreSimulator.SimRuntime.iOS-26-2)
 trap 'xcrun simctl delete $phone' EXIT
@@ -14,12 +14,12 @@ xcrun simctl install $phone "$app"
 files=$(grep -l group.com.apple.FileProvider.LocalStorage ~/Library/Developer/CoreSimulator/Devices/$phone/data/Containers/Shared/AppGroup/*/.com.apple.mobile_container_manager.metadata.plist | head -1 || true)
 if [ -n "$files" ]; then mkdir -p "$(dirname "$files")/File Provider Storage"; cp ../app/src/test/resources/siddhartha.pdf "$(dirname "$files")/File Provider Storage/"; else echo "No folder for the phone's files"; fi
 set +e
-for f in ${*:-flows/*.yaml}; do
-    n=$(basename "$f" .yaml); real=; [ $n = 6-import ] && real=-real
+for n in ${*:-$(cd flows; ls *.yaml | sed s/.yaml//)}; do
+    f=flows/$n.yaml; real=; [ $n = 6-import ] && real=-real
     xcrun simctl terminate $phone $id 2>/dev/null; xcrun simctl launch $phone $id $real || bad=1; sleep 4
     xcrun simctl io $phone recordVideo --codec h264 --force "$out/$n.mp4" 2>/dev/null & film=$!; sleep 1
     maestro --udid=$phone test --test-output-dir "$out/$n" "$f" || { bad=1; xcrun simctl io $phone screenshot "$out/$n-failed.png"; maestro --udid=$phone hierarchy > "$out/$n-failed.json" 2>/dev/null; }
-    sleep 1; kill -INT $film; wait $film
+    sleep 1; find "$out/$n" \( -name device-simulator.log -o -name maestro.log \) -exec sh -c 'grep -a "BACK " "$1" | cut -c1-200 | head -60; rm "$1"' _ {} \;; kill -INT $film; wait $film
 done
 cp ~/Library/Logs/DiagnosticReports/Dhukuti* "$out" 2>/dev/null
 exit $bad

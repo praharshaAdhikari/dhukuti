@@ -1,6 +1,6 @@
 #!/bin/bash
 # Makes the app from what Gradle built, on a Mac: pack.sh <IosArm64|IosSimulatorArm64>
-# For an iPhone it also makes Dhukuti.ipa, which whoever installs it signs with their own Apple ID.
+# It ends up in Dhukuti.ipa, which whoever installs it signs with their own Apple account.
 set -euo pipefail; cd "$(dirname "$0")/.."
 case $1 in IosArm64) p=iPhoneOS;; IosSimulatorArm64) p=iPhoneSimulator;; *) exit 2;; esac
 out=build/app/$1; app=$out/Payload/Dhukuti.app; rm -rf "$out"; mkdir -p "$app"
@@ -13,5 +13,5 @@ set_ CFBundleShortVersionString string "$(v versionName)"; set_ CFBundleVersion 
 set_ MinimumOSVersion string "$(vtool -show-build "$app/Dhukuti" | awk '/minos/ {print $2; exit}')"
 set_ CFBundleSupportedPlatforms array ""; set_ CFBundleSupportedPlatforms:0 string $p
 plutil -lint "$app/Info.plist"; codesign --force --sign - "$app"
-if [ $1 = IosArm64 ]; then (cd "$out" && zip -qry Dhukuti.ipa Payload); fi
+(cd "$out" && zip -qry Dhukuti.ipa Payload)
 du -sh "$out"/*

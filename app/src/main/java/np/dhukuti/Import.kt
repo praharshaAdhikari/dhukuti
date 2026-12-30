@@ -82,7 +82,7 @@ fun late(today: LocalDate) = IMPORTS.keys.mapNotNull { a -> reached(a)?.let { a 
 @Composable fun GuideSheet(first: String, close: () -> Unit, open: (String) -> Unit) = Bottom(close) {
     var acct by remember { mutableStateOf(first) }
     Text("Get your $acct statement", style = Head)
-    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { IMPORTS.keys.forEach { Chip(it, it == acct) { acct = it } } }
+    Row(Modifier.horizontalScroll(rememberScrollState(if (first == IMPORTS.keys.last()) Int.MAX_VALUE else 0)), Arrangement.spacedBy(8.dp)) { IMPORTS.keys.forEach { Chip(it, it == acct) { acct = it } } }
     Column {
         listOf("Open ${when (acct) { ESEWA -> "Statement"; GIME -> "View Statement"; else -> "Full Statement" }} in $acct", "Pick the last 7 days or more", if (acct == ESEWA) "Download it as an Excel file" else "Download it as a PDF", "Come back here and choose the file").forEachIndexed { i, s ->
             Item({ Disc(Plain.first) { Text("${i + 1}", style = Title) } }, s, null, 0.dp, 56.dp)
