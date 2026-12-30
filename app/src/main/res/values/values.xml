@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="reader_about">Reads your payment history on the statement pages of eSewa, Siddhartha, Nabil and Global IME, and your balance on Global IME\'s home page. When you tap Start in Update accounts, it also opens those apps and taps the buttons that lead to your statement. If you turn on Saved passwords, it also types your sign-in password for the banks you added. It never pays, ignores every other app, and keeps everything on this phone.</string>
+    <string name="reader_about">Reads your payment history on the statement pages of eSewa, Siddhartha, Nabil, Global IME and Sanima, and your balance on Global IME\'s home page. When you tap Start in Update accounts, it also opens those apps and taps the buttons that lead to your statement. If you turn on Saved passwords, it also types your sign-in password for the banks you added. It never pays, ignores every other app, and keeps everything on this phone.</string>
     <color name="bg">#131314</color>
     <style name="Theme.Dhukuti" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>

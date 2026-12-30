@@ -1,6 +1,6 @@
 # Dhukuti
 
-A native Android app that tracks spending, income and loans between friends. It reads payments from **eSewa, Siddhartha Bank, Nabil Bank and Global IME Bank**, so nothing has to be typed in by hand.
+A native Android app that tracks spending, income and loans between friends. It reads payments from **eSewa, Siddhartha Bank, Nabil Bank, Global IME Bank and Sanima Bank**, so nothing has to be typed in by hand.
 
 The banks don't notify you of every payment, and exporting a statement from each app by hand every few days is a chore. Dhukuti reads the statement pages on the phone's own screen instead. If you'd rather not allow that, it can read [statement files](#import-or-screen-reading) you choose instead. It has no internet permission, so nothing it reads can leave the phone.
 
@@ -17,7 +17,7 @@ All names and amounts in the screenshots are made up.
 ## Features
 
 **Reading payments**
-- Reads the statement and payment history pages of all four apps through an Android accessibility service.
+- Reads the statement and payment history pages of all five apps through an Android accessibility service.
 - Saves eSewa payments as their notifications arrive.
 - Counts a payment once, even when it shows up on several pages or in a notification too.
 - Recognises money moved between your own accounts, so a transfer isn't counted as spending.
@@ -83,7 +83,7 @@ flowchart TD
     W -- no --> X[Show what is new in each app]
 ```
 
-The order is eSewa, Siddhartha, Nabil, Global IME. A bar at the top of the screen shows progress, with **Skip** and **Stop**.
+The order is eSewa, Siddhartha, Nabil, Global IME, Sanima. A bar at the top of the screen shows progress, with **Skip** and **Stop**.
 
 | App | Way to the statement |
 |---|---|
@@ -91,6 +91,7 @@ The order is eSewa, Siddhartha, Nabil, Global IME. A bar at the top of the scree
 | Siddhartha | Statement, then a date range |
 | Nabil | Skip the opening notice, My Accounts, Statement, then a date range |
 | Global IME | Show amount (to read the balance), then View Statement |
+| Sanima | Skip the opening advert, Statement, then a date range |
 
 Nabil answers an early tap with an error page, so a button there must have been visible for a second before it is tapped.
 
@@ -111,9 +112,9 @@ The version for other people asks on first open how it should get your payments.
 
 | | Import statements | Read my screen |
 |---|---|---|
-| What it sees | Only the files you choose or share to it | The statement, history and balance pages of the four apps |
+| What it sees | Only the files you choose or share to it | The statement, history and balance pages of the five apps |
 | Who updates it | You download new statements | Dhukuti opens each app, and you sign in |
-| Accounts | All four | All four |
+| Accounts | All five | All five |
 
 While importing is chosen, the screen reader and the notification reader are switched off and don't appear in Android's lists. People who use screen reading can still import a file, and a payment that comes in both ways is counted once.
 
@@ -125,7 +126,7 @@ For anyone who would rather not let an app read their screen. It reads only the 
 - It says which days are missing between two statements, and when an account is a week behind.
 - A file it can't read in full is refused, so no payment is dropped without you knowing.
 
-It reads eSewa's Excel statement and the PDF statements of Siddhartha, Nabil and Global IME. **Siddhartha's PDF leaves out shop names:** those payments show as "Bank transfer" or "eSewa payment". Reading the screen gets the names.
+It reads eSewa's Excel statement and the PDF statements of Siddhartha, Nabil, Global IME and Sanima. **Siddhartha's PDF leaves out shop names:** those payments show as "Bank transfer" or "eSewa payment". Reading the screen gets the names. **Sanima's PDF leaves out who sent you money**, which the screen shows. Neither says who you sent money to, so those show as "Bank transfer".
 
 ## Safety
 
@@ -148,7 +149,7 @@ This mode is off by default and shows a warning first. **It puts your money at r
 
 Download `dhukuti-friends.apk` from the [latest release](https://github.com/praharshaAdhikari/dhukuti/releases/latest) and open it on a phone with Android 12 or later. This version signs in by fingerprint only and can't save passwords.
 
-- Dhukuti can read the screens of the four apps and tap inside them. It has no internet permission.
+- Dhukuti can read the screens of the five apps and tap inside them. It has no internet permission.
 - Android may ask you to allow restricted settings in Dhukuti's app info before screen reading can be turned on.
 - If Play Protect blocks it, leave Play Protect on and don't install it.
 - Screenshots of a problem can show your bank details. Hide them before sending.
@@ -211,7 +212,7 @@ If you have an account at a bank that isn't here, you and a coding agent can add
 
 ## Limits
 
-- It depends on how the four apps look today. If one changes its pages, its reader may need an update.
+- It depends on how the five apps look today. If one changes its pages, its reader may need an update.
 - Global IME's statement is read with whatever days it opens on. If that doesn't reach your last update, Dhukuti says some payments were skipped.
 - Two payments of the same amount in the same minute count as one until a statement balance tells them apart.
 - It has been used on one phone, a Xiaomi with Android 16.

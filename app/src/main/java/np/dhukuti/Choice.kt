@@ -42,8 +42,8 @@ fun setImporting(c: Context, on: Boolean) {
     Ways(importing) { importing = it }
     Split("What this means", "")
     if (importing) Facts(Plain, Triple(R.drawable.lock, "Sees only the files you choose", "It can't open or see your apps"), Triple(R.drawable.sync, "You do the updating", "Download new statements about once a week"),
-        Triple(R.drawable.receipt_long, "Works with four apps", "eSewa, Siddhartha, Nabil and Global IME"))
-    else Facts(Plain, Triple(R.drawable.visibility, "Sees and taps in four apps", "eSewa, Siddhartha, Nabil and Global IME"), Triple(R.drawable.fingerprint, "You sign in, it does the rest", "Touch the sensor when each app asks"),
+        Triple(R.drawable.receipt_long, "Works with five apps", "eSewa, Siddhartha, Nabil, Global IME and Sanima"))
+    else Facts(Plain, Triple(R.drawable.visibility, "Sees and taps in five apps", "eSewa, Siddhartha, Nabil, Global IME and Sanima"), Triple(R.drawable.fingerprint, "You sign in, it does the rest", "Touch the sensor when each app asks"),
         Triple(R.drawable.notifications, "eSewa payments save themselves", "From eSewa's notifications, as they arrive"))
     Text("Both keep everything on this phone. Dhukuti has no internet access. You can change this later.", Modifier.padding(horizontal = 4.dp), style = Sub)
     Btn("Continue") { next(importing) }
@@ -53,7 +53,7 @@ fun setImporting(c: Context, on: Boolean) {
     Text("Android calls this an accessibility service. It's a powerful permission, so here is what Dhukuti does with it.", style = Name.copy(color = Ink2))
     Facts(Good, Triple(R.drawable.receipt_long, "Reads your payments", "Statements, history and balances"), Triple(R.drawable.sync, "Taps to reach your statement", "Only after you tap Start"))
     Split("What it never does", "")
-    Facts(Plain, Triple(R.drawable.payments_f, "Pay or send money", "It never enters a PIN or a code sent to you"), Triple(R.drawable.lock, "Save your passwords", "You sign in yourself"), Triple(R.drawable.visibility, "Read other apps", "Only the four payment apps"))
+    Facts(Plain, Triple(R.drawable.payments_f, "Pay or send money", "It never enters a PIN or a code sent to you"), Triple(R.drawable.lock, "Save your passwords", "You sign in yourself"), Triple(R.drawable.visibility, "Read other apps", "Only the five payment apps"))
     Column { Btn("Agree and open Android settings", onClick = agree); Btn("Import statements instead", false, onClick = back) }
 }
 

@@ -48,12 +48,14 @@ private const val DATE = """(\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4})"""
 /** Day, then a midnight time or a second day, description, out, in, balance. The opening and closing lines have one day only, so they don't match.
  * Two banks number their rows, and the number comes straight after the balance: 45,259.503 is row 3. */
 private val ROW = Regex("""(\d{4}-\d{2}-\d{2}) (?:00:00:00|\d{4}-\d{2}-\d{2}) (.+?) ($SUM|-) ($SUM|-) ($SUM)(?=\d{0,5}(?: |$))""")
+/** Sanima gives one day only, so its opening and closing lines are left out by name. */
+private val SANIMA_ROW = Regex("""(\d{4}-\d{2}-\d{2}) (?!(?:Opening|Closing) Balance - - )(.+?) ($SUM|-) ($SUM|-) ($SUM)(?=\d{0,5}(?: |$))""")
 private val MADE = Regex("""\(D:(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(?:Z|([+-]\d\d)'?(\d\d))""")
 
 /**
  * A bank's PDF statement, from the text of its [pages]. Its heading is read from [sorted], as some banks write a value before its label. Null when it is anything else. Every amount must lead from the opening
  * balance to the closing one, or the whole file is refused.
- * shortcut: Siddhartha and Global IME print their name only as a picture, so their files are known by their wording and columns.
+ * shortcut: Siddhartha, Global IME and Sanima don't print their name as text, so their files are known by their wording and columns.
  * Another bank with the very same layout would be taken for them; compare the pictures if that happens.
  */
 fun bankFile(bytes: ByteArray, pages: List<String>, sorted: List<String> = pages): Statement? {
@@ -63,6 +65,7 @@ fun bankFile(bytes: ByteArray, pages: List<String>, sorted: List<String> = pages
         "your nearest Nabil branch" in text -> NABIL
         "TXN Date Value Date Description Remarks Withdraw Deposit Balance" in text -> GIME
         "A/C Type" in text && "unless we/the bank receive notice in writing" in text -> SID
+        "Account Holder's" in text && "Currency Code : NPR" in text && "Transaction Date Description Withdraw Deposit Balance" in text -> SANIMA
         else -> return null
     }
     fun find(label: String, value: String) = Regex("\\b$label ?:? ?$value").find(head)?.groupValues?.get(1)
@@ -71,13 +74,13 @@ fun bankFile(bytes: ByteArray, pages: List<String>, sorted: List<String> = pages
     val from = day("From") ?: return null; val to = day("To") ?: return null
     val open = find("Opening Balance", "($SUM)")?.let(::sum) ?: return null; val close = find("Closing Balance", "($SUM)")?.let(::sum) ?: return null
     val broken = Unusable("Dhukuti can't read every payment in this file")
-    val list = ROW.findAll(text).map { m ->
+    val list = (if (acct == SANIMA) SANIMA_ROW else ROW).findAll(text).map { m ->
         val (d, about, out, inn, bal) = m.destructured
         if ((out == "-") == (inn == "-")) throw broken
         Entry(acct, LocalDate.parse(d), -1, payee(acct, about), about, sum(if (out == "-") inn else out), if (out == "-") 1 else -1, sum(bal))
     }.toList()
     fun adds(l: List<Entry>) = l.fold(open as Long?) { b, e -> e.balance.takeIf { b != null && b + e.paisa * e.dir == it } } == close
-    // Global IME lists the newest first.
+    // Global IME and Sanima list the newest first.
     val rows = if (adds(list)) list else list.reversed().takeIf(::adds) ?: throw broken
     if (rows.any { it.date < from || it.date > to }) throw broken
     // Without the moment it was made, the last day may still have had payments to come.
@@ -92,6 +95,7 @@ private fun made(b: ByteArray): LocalDateTime? = MADE.find(String(b, Charsets.IS
 /** Siddhartha's file cuts each description off before the shop's name. */
 private fun payee(acct: String, raw: String) = when {
     acct == GIME -> gimeName(raw.removeSuffix(" 00"))
+    acct == SANIMA -> sanimaName(raw)
     acct == SID && "(ESEW" in raw -> ESEWA_PAYMENT
     acct == SID && "PAYABLE IBFT" in raw -> BANK_TRANSFER
     acct == SID -> Regex("""Fund Trf (?:to|frm) (.+?) -""").find(raw)?.let { tidy(it.groupValues[1]) } ?: party(raw)
