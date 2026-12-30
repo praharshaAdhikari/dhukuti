@@ -404,10 +404,9 @@ internal fun update(c: Context, l: List<String>) {
 @Composable private fun Danger(back: () -> Unit, add: () -> Unit) {
     var sure by remember { mutableStateOf(false) }
     Screen("Saved passwords", back = back) {
-        val on = OnPri
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Bad).padding(20.dp), Arrangement.spacedBy(16.dp)) {
-            Ic(R.drawable.warning, on)
-            Column { Text("This puts your money at risk", style = Title.copy(color = on)); Text("If someone gets past this phone's lock or Dhukuti's, they could sign in to your banks.", style = Lab.copy(color = on)) }
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Card).padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Disc(Bad) { Ic(R.drawable.warning, OnPri, 20.dp) }
+            Column { Text("This puts your money at risk", style = Title.copy(color = Bad)); Text("If someone gets past this phone's lock or Dhukuti's, they could sign in to your banks.", style = Sub) }
         }
         ListCard {
             listOf(Triple(R.drawable.account_balance_f, "Your bank may not refund you", "Saving your password may break its terms"), Triple(R.drawable.key, "Locked with your fingerprint", "Passwords stay encrypted on this phone"),
