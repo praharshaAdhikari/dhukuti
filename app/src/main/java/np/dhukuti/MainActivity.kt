@@ -19,6 +19,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,6 +29,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,8 +38,14 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -49,6 +57,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.SecureFlagPolicy
 import kotlinx.coroutines.launch
@@ -124,13 +133,13 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
     // Android closed the app in between, so the chosen files are gone.
     if (tab in listOf("check", "rows", "done") && Import.files.isEmpty()) tab = "import"
     BackHandler(tab != "home") { tab = when (tab) { "friend" -> "friends"; "danger" -> "sync"; "rows" -> "check"; "check" -> "import"; "sync", "import" -> up; "source" -> "setup"; "terms" -> if (Store.undecided) "setup" else "source"; "first" -> "setup"; else -> "home" } }
-    Column(Modifier.fillMaxSize().background(Bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+    Column(Modifier.fillMaxSize().background(Bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         Box(Modifier.weight(1f)) {
             key(tab) {
                 when (tab) {
                     "home" -> Home(today, reader, { up = "home"; tab = it }) { ask = it }
                     "activity" -> Activity(today) { ask = it }
-                    "trends" -> Trends(today)
+                    "trends" -> Trends(today) { ask = it }
                     "friends" -> Friends({ who = it; tab = "friend" }) { ask = it }
                     "friend" -> Friend(who, { tab = "friends" }) { ask = it }
                     "sync" -> Update(today, reader, { tab = if (it == "home") up else it }) { ask = it }
@@ -153,13 +162,12 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
     ask?.let { a -> key(a) { when (a) { is Ask.Balance -> BalanceSheet(a.acct) { ask = null }; is Ask.Keep -> KeepSheet(a.acct) { ask = null }; is Ask.Guide -> GuideSheet(a.acct) { ask = null }; is Ask.Stop -> StopSheet({ ask = null }) { setImporting(c, true); ask = null; tab = "setup" }; is Ask.Login -> if (BuildConfig.PASSWORDS) LoginSheet(a.acct) { ask = null }; is Ask.Wipe -> if (BuildConfig.PASSWORDS) WipeSheet { ask = null }; else -> Sheet(a, today) { ask = it } } } }
 }
 
-@Composable private fun Tabs(now: String, go: (String) -> Unit) = Row(Modifier.fillMaxWidth().background(Card).navigationBarsPadding().padding(horizontal = 8.dp, vertical = 12.dp)) {
+@Composable private fun Tabs(now: String, go: (String) -> Unit) = Row(Modifier.fillMaxWidth().background(Card).drawBehind { drawRect(Line, size = Size(size.width, 1.dp.toPx())) }.navigationBarsPadding()) {
     listOf(Triple("home", "Home", R.drawable.home to R.drawable.home_f), Triple("activity", "Activity", R.drawable.receipt_long to R.drawable.receipt_long_f),
         Triple("trends", "Trends", R.drawable.bar_chart to R.drawable.bar_chart), Triple("friends", "Friends", R.drawable.group to R.drawable.group_f)).forEach { (k, l, i) ->
         val on = k == now || k == "home" && now in listOf("accounts", "sync", "danger", "import", "check", "rows", "done") || k == "friends" && now == "friend"
-        Column(Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { go(k) }.semantics { selected = on }, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-            Box(Modifier.size(64.dp, 32.dp).background(if (on) Pill else Color.Transparent, CircleShape), Alignment.Center) { Ic(if (on) i.second else i.first, if (on) OnPill else Ink2) }
-            Text(l, style = Tiny.copy(color = if (on) Ink else Ink2))
+        Column(Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { go(k) }.semantics { selected = on }.padding(top = 12.dp, bottom = 14.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+            Ic(if (on) i.second else i.first, if (on) Pri else Ink2); Text(l, style = Tiny.copy(color = if (on) Pri else Ink2))
         }
     }
 }
@@ -174,71 +182,45 @@ private sealed interface Ask { data class One(val id: Long, val split: Boolean =
     val from = today.minusDays(6); val all = Store.ledger.visible().filter { it.date in from..today }
     val spend = all.filter { it.spend }; val shown = day?.let { d -> spend.filter { it.date == from.plusDays(d.toLong()) } } ?: spend
     val todo = Store.ledger.unsorted(); val owed = Store.ledger.friends().values.filter { it > 0 }
-    Screen("Dhukuti", { if (Store.importing) IconBtn(R.drawable.upload_file, "Import statements") { go("import") } else IconBtn(R.drawable.sync, "Update accounts") { go("sync") }; Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { go("setup") }.semantics { contentDescription = "Settings" }, Alignment.Center) { Disc(Pill, 32.dp) { Ic(R.drawable.savings_f, Color.White, 20.dp) } } }) {
-        if (Store.importing) {
-            if (IMPORTS.keys.all { Store.upto(it) == null }) Alert(R.drawable.upload_file, "Import your first statement", "See where your money goes") { go("import") }
-            else late(today)?.let { (a, n) -> Alert(R.drawable.upload_file, "$a is $n days behind", "Import its statement to catch up") { go("import") } }
-        } else if (!reader) Alert(R.drawable.visibility, "Screen reading is off", "Turn it on to save new payments") { go("setup") }
-        if (todo.isNotEmpty()) Alert(R.drawable.question_mark, if (todo.size == 1) "1 payment to sort" else "${todo.size} payments to sort",
-            "Nrs. ${whole(todo.sumOf { it.mine })} " + if (todo.all { it.date == today }) "from today" else "in total") { ask(Ask.Queue(todo.map { it.id })) }
-        val bare = Store.noteless()
-        if (bare.isNotEmpty()) Alert(R.drawable.handshake_f, if (bare.size == 1) "1 loan needs a note" else "${bare.size} loans need a note", "Add what each one was for") { ask(Ask.Queue(bare, notes = true)) }
-        Box24 {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Text(day?.let { "Spent on " + from.plusDays(it.toLong()).format(DAYFULL) } ?: "Spent in the last 7 days", style = Lab); Text("Daily average", style = Lab)
-            }
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Box(Modifier.alignByBaseline()) { Hero(shown.sumOf { it.mine }) }
-                Box(Modifier.alignByBaseline()) { Money(whole(spend.sumOf { it.mine } / 7), num(24, 32), 13, 4.dp) }
-            }
-            Days(spend, from, day) { day = if (day == it) null else it }
+    val recent = if (day == null) Store.ledger.visible().take(5) else shown
+    val bare = Store.noteless(); val bal = APPS.values.mapNotNull(Store::free)
+    HeroScreen("Dhukuti", shown.sumOf { it.mine }, day?.let { "Spent on " + from.plusDays(it.toLong()).format(DAYFULL) } ?: "Spent in 7 days, about Nrs. ${whole(spend.sumOf { it.mine } / 7)} a day",
+        listOf(Fig(if (bal.isEmpty()) "–" else minus(bal.sum()) + whole(bal.sum()), "Balance") { go("accounts") }, Fig(whole(all.filter { it.cat == "Income" }.sumOf { it.mine }), "Income"), Fig(whole(owed.sum()), "Friends owe") { go("friends") }),
+        lead = { if (Store.importing) IconBtn(R.drawable.upload_file, "Import statements", Color.White) { go("import") } else IconBtn(R.drawable.sync, "Update accounts", Color.White) { go("sync") } },
+        action = { IconBtn(R.drawable.settings_f, "Settings", Color.White) { go("setup") } }, add = { ask(Ask.Add(false)) }, chart = { Days(spend, from, day) { day = if (day == it) null else it } }) {
+        // Everything that needs you, in one card.
+        val asks = buildList<@Composable () -> Unit> {
+            fun need(icon: Int, name: String, sub: String, open: () -> Unit) = add { Item({ Disc(Warn.first) { Ic(icon, Warn.second, 20.dp) } }, name, sub, onClick = open) { Ic(R.drawable.chevron_right) } }
+            if (Store.importing) {
+                if (IMPORTS.keys.all { Store.upto(it) == null }) need(R.drawable.upload_file, "Import your first statement", "See where your money goes") { go("import") }
+                else late(today)?.let { (a, n) -> need(R.drawable.upload_file, "$a is $n days behind", "Import its statement to catch up") { go("import") } }
+            } else if (!reader) need(R.drawable.visibility, "Screen reading is off", "Turn it on to save new payments") { go("setup") }
+            if (todo.isNotEmpty()) need(R.drawable.question_mark_f, if (todo.size == 1) "1 payment to sort" else "${todo.size} payments to sort",
+                "Nrs. ${whole(todo.sumOf { it.mine })} " + if (todo.all { it.date == today }) "from today" else "in total") { ask(Ask.Queue(todo.map { it.id })) }
+            if (bare.isNotEmpty()) need(R.drawable.handshake_f, if (bare.size == 1) "1 loan needs a note" else "${bare.size} loans need a note", "Add what each one was for") { ask(Ask.Queue(bare, notes = true)) }
         }
-        val bal = APPS.values.mapNotNull(Store::free)
-        ListCard {
-            Item({ Disc(CATS.getValue("Tea").bg) { Ic(R.drawable.account_balance_f, CATS.getValue("Tea").fg, 20.dp) } }, "Total balance", if (bal.size == APPS.size) "${bal.size} accounts" else "${bal.size} of ${APPS.size} accounts", onClick = { go("accounts") }) {
-                if (bal.isNotEmpty()) Text(minus(bal.sum()) + whole(bal.sum()), style = Amt); Ic(R.drawable.chevron_right)
-            }
+        if (asks.isNotEmpty()) ListCard { asks.forEach { it() } }
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (day == null) "Latest payments" else "Spent this day", Modifier.weight(1f), style = LabM)
+            Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button) { go("activity") }.padding(horizontal = 16.dp), Alignment.Center) { Text("See all", style = LabM.copy(color = Pri)) }
         }
-        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(16.dp)) {
-            Box24(Modifier.weight(1f), 16.dp) { Stat("Income", all.filter { it.cat == "Income" }.sumOf { it.mine }, "Last 7 days") }
-            Box24(Modifier.weight(1f), 16.dp, { go("friends") }) { Stat("Friends owe you", owed.sum(), if (owed.size == 1) "1 person" else "${owed.size} people") }
-        }
-        Box24(pad = 0.dp) {
-            Text("Where it went", Modifier.padding(start = 20.dp, top = 20.dp, end = 20.dp), style = Title)
-            val g = shown.groupBy { it.kind ?: UNSORTED }.mapValues { (_, l) -> l.sumOf { it.mine } }.toList().sortedByDescending { it.second }
-            if (g.isEmpty()) Text(if (day == null) "Nothing spent yet." else "Nothing spent this day.", Modifier.padding(20.dp, 16.dp, 20.dp, 4.dp), style = Lab)
-            g.forEach { (cat, n) ->
-                Item({ CatIcon(cat) }, cat, null, 20.dp, below = {
-                    Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).background(Line, CircleShape)) { Box(Modifier.fillMaxWidth(n.toFloat() / g[0].second).height(4.dp).background(Blue, CircleShape)) }
-                }) { Text(whole(n), style = Amt) }
-            }
-            Spacer(Modifier.height(16.dp))
-        }
+        if (recent.isEmpty()) Text(if (day == null) "Nothing here yet." else "Nothing spent this day.", Modifier.padding(horizontal = 16.dp), style = Lab)
+        else ListCard { recent.forEach { PayRow(it, (it.cat ?: "Tap to sort") + " · " + dayName(it.date, today), ask) } }
     }
 }
 
-@Composable private fun Stat(l: String, p: Long, s: String) {
-    Text(l, style = Lab, maxLines = 1)
-    Box(Modifier.padding(vertical = 4.dp)) { Money(whole(p), if (p >= 10_000_000) num(20, 32) else num(24, 32), 13, 4.dp) }
-    Text(s, style = Sub)
-}
+@Composable private fun PayRow(t: Txn, sub: String, ask: (Ask) -> Unit) = Item({ CatIcon(t.cat ?: UNSORTED) }, title(t), sub, onClick = { ask(Ask.One(t.id)) }) { Text(sign(t) + full(t.paisa), style = Amt.copy(color = tone(sign(t))), maxLines = 1) }
 
 @Composable private fun Days(spend: List<Txn>, from: LocalDate, day: Int?, pick: (Int) -> Unit) {
     val s = (0..6).map { d -> spend.filter { it.date == from.plusDays(d.toLong()) }.sumOf { it.mine } }
-    val max = s.max(); val lit = day ?: if (max > 0) s.indexOf(max) else -1; val h = 132.dp
-    Row(Modifier.padding(top = 14.dp).fillMaxWidth()) {
+    val max = s.max(); val lit = day ?: if (max > 0) s.indexOf(max) else -1; val h = 72.dp
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         s.forEachIndexed { i, n ->
-            val on = i == lit; val d = from.plusDays(i.toLong()); val bar = if (n == 0L) 0.dp else maxOf(8.dp, h * (n.toFloat() / max))
+            val d = from.plusDays(i.toLong()); val bar = if (n == 0L) 0.dp else maxOf(6.dp, h * (n.toFloat() / max)); val round = RoundedCornerShape(10.dp)
             Column(Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { pick(i) }
                 .clearAndSetSemantics { contentDescription = "${d.format(DAYFULL)}, Nrs. ${whole(n)}"; selected = day == i }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.height(h + 30.dp).fillMaxWidth(), Alignment.BottomCenter) {
-                    Box(Modifier.size(30.dp, h).background(Track, RoundedCornerShape(10.dp)))
-                    Box(Modifier.size(30.dp, bar).background(if (on) BarOn else BarOff, RoundedCornerShape(10.dp)))
-                    if (on) Box(Modifier.padding(bottom = bar + 6.dp).wrapContentWidth(unbounded = true).height(24.dp).background(Ink, CircleShape).padding(horizontal = 8.dp), Alignment.Center) {
-                        Text(whole(n), style = num(13, 16, c = Bg), maxLines = 1, softWrap = false)
-                    }
-                }
-                Text(if (i == 6) "Today" else d.format(DAY3), Modifier.padding(top = 8.dp), style = if (on) Tiny.copy(color = Ink) else Sub, maxLines = 1)
+                Box(Modifier.fillMaxWidth().height(h).background(Color.Black.copy(alpha = 0.18f), round), Alignment.BottomCenter) { Box(Modifier.fillMaxWidth().height(bar).background(Color.White.copy(alpha = if (i == lit) 0.95f else 0.45f), round)) }
+                Text(if (i == 6) "Today" else d.format(DAY3), Modifier.padding(top = 8.dp), style = Sub.copy(color = Color.White), maxLines = 1, softWrap = false)
             }
         }
     }
@@ -250,7 +232,7 @@ internal fun sign(t: Txn) = if (t.cat == "Transfer" || t.dir == 0) "" else if (t
 @Composable private fun Activity(today: LocalDate, ask: (Ask) -> Unit) {
     var f by rememberSaveable { mutableStateOf("All") }
     val l = Store.ledger.visible().filter { when (f) { "Spending" -> it.spend; "Friends" -> it.cat in FRIEND || it.shares.isNotEmpty(); "Income" -> it.cat == "Income"; else -> true } }
-    LongScreen("Activity", { IconBtn(R.drawable.add, "Add a cash payment") { ask(Ask.Add(false)) } }) {
+    LongScreen("Activity", add = { ask(Ask.Add(false)) }) {
         item { Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { listOf("All", "Spending", "Friends", "Income").forEach { x -> Chip(x, x == f) { f = x } } } }
         if (l.isEmpty()) item { Text("Nothing here yet.", style = Lab) }
         l.groupBy { it.date }.forEach { (d, rows) ->
@@ -263,30 +245,29 @@ internal fun sign(t: Txn) = if (t.cat == "Transfer" || t.dir == 0) "" else if (t
                         else if (t.what.isNotBlank()) "Paid back for ${t.what}" + (if (t.note.isNotBlank()) " · " + t.note else "")
                         else if (t.cat in LOAN && t.note.isNotBlank()) "${t.cat} · ${t.note}"
                         else (if (t.cat == null) "Tap to sort" else t.cat) + " · " + (if (t.pair != 0L) "Your own accounts" else t.acct) + time + (if (t.note.isNotBlank()) " · " + t.note else "")
-                    Item({ CatIcon(t.cat ?: UNSORTED) }, title(t), sub, onClick = { ask(Ask.One(t.id)) }) {
-                        Text(sign(t) + full(t.paisa), style = Amt.copy(color = if (sign(t) == "+") GreenT else Ink), maxLines = 1)
-                    }
+                    PayRow(t, sub, ask)
                 }
             } }
         }
     }
 }
 
-@Composable private fun Trends(today: LocalDate) {
+@Composable private fun Trends(today: LocalDate, ask: (Ask) -> Unit) {
     val all = Store.ledger.visible()
     fun week(n: Int) = today.minusDays(7L * n + 6)..today.minusDays(7L * n)
     val w = (3 downTo 0).map { n -> val l = all.filter { it.date in week(n) }; Triple(week(n).start, l.filter { it.cat == "Income" }.sumOf { it.mine }, l.filter { it.spend }.sumOf { it.mine }) }
     val max = w.maxOf { maxOf(it.second, it.third) }.coerceAtLeast(1)
     fun groups(n: Int) = all.filter { it.spend && it.date in week(n) }.groupBy { CATS[it.kind ?: UNSORTED]?.group ?: "Other" }.mapValues { (_, l) -> l.sumOf { it.mine } }
+    val went = all.filter { it.spend && it.date in week(0) }.groupBy { it.kind ?: UNSORTED }.mapValues { (_, l) -> l.sumOf { it.mine } }.toList().sortedByDescending { it.second }
     val now = groups(0); val prev = groups(1); val had = all.any { it.date in week(1) }
-    Screen("Trends") {
+    Screen("Trends", add = { ask(Ask.Add(false)) }) {
         Box24 {
             Text("Money in and out", style = Title); Text("Nrs., by week. Friends and transfers left out.", style = Sub)
             Row(Modifier.padding(top = 20.dp)) {
                 w.forEach { (d, inn, out) ->
                     Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "Week from ${d.format(DM)}: in Nrs. ${whole(inn)}, out Nrs. ${whole(out)}" }, horizontalAlignment = Alignment.CenterHorizontally) {
                         Row(Modifier.height(150.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
-                            listOf(inn to GreenT, out to BarOn).forEach { (n, col) ->
+                            listOf(inn to GreenT, out to Bad).forEach { (n, col) ->
                                 Column(Modifier.width(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     if (n > 0) Text(short(n), Modifier.wrapContentWidth(unbounded = true).padding(bottom = 2.dp), style = Sub, maxLines = 1, softWrap = false)
                                     Box(Modifier.fillMaxWidth().height(if (n == 0L) 0.dp else maxOf(2.dp, 120.dp * (n.toFloat() / max))).background(col, RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)))
@@ -298,8 +279,17 @@ internal fun sign(t: Txn) = if (t.cat == "Transfer" || t.dir == 0) "" else if (t
                 }
             }
             Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(16.dp)) {
-                listOf("In" to GreenT, "Out" to BarOn).forEach { (l, col) -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(col, CircleShape)); Spacer(Modifier.width(6.dp)); Text(l, style = Sub.copy(color = Ink2)) } }
+                listOf("In" to GreenT, "Out" to Bad).forEach { (l, col) -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(col, CircleShape)); Spacer(Modifier.width(6.dp)); Text(l, style = Sub.copy(color = Ink2)) } }
             }
+        }
+        if (went.isNotEmpty()) Box24(pad = 0.dp) {
+            Text("Where it went in 7 days", Modifier.padding(start = 20.dp, top = 20.dp, end = 20.dp), style = Title)
+            went.forEach { (cat, n) ->
+                Item({ CatIcon(cat) }, cat, null, 20.dp, below = {
+                    Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).background(Line, CircleShape)) { Box(Modifier.fillMaxWidth(n.toFloat() / went[0].second).height(4.dp).background(Pri, CircleShape)) }
+                }) { Text(whole(n), style = Amt) }
+            }
+            Spacer(Modifier.height(16.dp))
         }
         Box24(pad = 0.dp) {
             Text("Compared with last week", Modifier.padding(start = 20.dp, top = 20.dp, end = 20.dp), style = Title)
@@ -316,11 +306,12 @@ internal fun sign(t: Txn) = if (t.cat == "Transfer" || t.dir == 0) "" else if (t
 @Composable private fun Friends(open: (String) -> Unit, ask: (Ask) -> Unit) {
     val f = Store.ledger.friends(); val net = f.values.sum()
     val seen = Store.ledger.visible()
-    Screen("Friends", { IconBtn(R.drawable.add, "Add a loan") { ask(Ask.Add(true)) } }) {
-        Box24 { Text(if (net < 0) "Overall, you owe" else "Overall, you're owed", style = Lab); Hero(kotlin.math.abs(net)) }
+    val n = f.values.count { it != 0L }; val people = if (n == 1) "1 person" else "$n people"
+    HeroScreen("Friends", kotlin.math.abs(net), if (n == 0) "Nobody owes anything" else (if (net < 0) "You owe overall" else "Owed to you overall") + ", across $people",
+        listOf(Fig(whole(f.values.filter { it > 0 }.sum()), "They owe you"), Fig(whole(-f.values.filter { it < 0 }.sum()), "You owe them")), add = { ask(Ask.Add(true)) }) {
         listOf("They owe you" to f.filter { it.value > 0 }, "You owe them" to f.filter { it.value < 0 }).forEach { (h, l) ->
             if (l.isNotEmpty()) {
-                Split(h, full(l.values.sum()))
+                Split(h, "")
                 ListCard {
                     l.toList().sortedByDescending { kotlin.math.abs(it.second) }.forEach { (n, p) ->
                         val why = Store.ledger.reason(n, p); val t = why ?: seen.first { it.cat in FRIEND && it.friend == n && it.what.isBlank() || n in it.shares }; val amt = full(t.paisa) + " "; val on = "on " + t.date.format(DM)
@@ -330,7 +321,7 @@ internal fun sign(t: Txn) = if (t.cat == "Transfer" || t.dir == 0) "" else if (t
                 }
             }
         }
-        Foot(if (f.isEmpty()) "Sort a payment as Lent or Paid back, or tap + to add a loan." else "Loans don't count as spending or income.")
+        Foot(if (f.isEmpty()) "Sort a payment as Lent or Paid back, or tap + Payment to add a loan." else "Loans don't count as spending or income.")
     }
 }
 
@@ -338,15 +329,14 @@ internal fun sign(t: Txn) = if (t.cat == "Transfer" || t.dir == 0) "" else if (t
     val l = Store.ledger.history(who); val owed = Store.ledger.friends()[who] ?: 0
     // The last entry was removed or moved to another friend.
     if (l.isEmpty()) { LaunchedEffect(Unit) { back() }; return }
-    Screen(who, { IconBtn(R.drawable.add, "Add a loan") { ask(Ask.Add(true, who)) } }, back) {
-        Box24 { Text(if (owed > 0) "$who owes you" else if (owed < 0) "You owe $who" else "All settled", style = Lab); Hero(kotlin.math.abs(owed)) }
+    HeroScreen(who, kotlin.math.abs(owed), if (owed > 0) "$who owes you" else if (owed < 0) "You owe $who" else "All settled", back = back, add = { ask(Ask.Add(true, who)) }) {
         Split("History", "")
         ListCard {
             l.forEach { t ->
                 val share = t.shares[who]
                 val sub = t.note.ifBlank { if (share != null) t.name else t.what.ifBlank { t.acct } } + " · " + t.date.format(DM)
                 Item({ CatIcon(t.cat ?: UNSORTED) }, if (share != null) "Split" else t.cat!!, sub, onClick = { ask(Ask.One(t.id, share != null)) }) {
-                    Text(sign(t) + full(share ?: t.paisa), style = Amt.copy(color = if (sign(t) == "+") GreenT else Ink), maxLines = 1)
+                    Text(sign(t) + full(share ?: t.paisa), style = Amt.copy(color = tone(sign(t))), maxLines = 1)
                 }
             }
         }
@@ -372,7 +362,7 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
                 @Composable fun mode(icon: Int, p: Pair<Color, Color>, n: String, s: String, on: Boolean, pick: () -> Unit) =
                     Item({ Disc(p.first) { Ic(icon, p.second, 20.dp) } }, n, s, onClick = pick) { Radio(on) }
                 mode(R.drawable.fingerprint, Info, "Fingerprint", "You touch the sensor for each app", !pw) { Store.setSignsIn(false) }
-                mode(R.drawable.key, CATS.getValue(UNSORTED).let { it.bg to it.fg }, "Saved passwords", "Dangerous. Dhukuti signs in for you", pw) { if (has.isEmpty()) go("danger") else Store.setSignsIn(true) }
+                mode(R.drawable.key, Bad to OnPri, "Saved passwords", "Dangerous. Dhukuti signs in for you", pw) { if (has.isEmpty()) go("danger") else Store.setSignsIn(true) }
             }
             Text("Accounts", Modifier.padding(start = 4.dp, top = 4.dp), style = LabM)
         }
@@ -382,7 +372,7 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
                 // Settings has no list of apps, so this one opens them and says what was skipped.
                 val opens = o == null; val skipped = opens && Store.lastRead(a) != null && Store.ledger.gaps(a) > 0
                 val sub = o?.text ?: (if (!pw) null else if (!edit) "Fingerprint only, its PIN also pays" else if (a !in has) "No password, waits for your fingerprint" else if (Store.bad(a)) "Didn't sign in last time. Enter it again" else "Password saved") ?: (if (skipped) "Payments skipped. Tap and scroll slowly" else null) ?: Store.lastRead(a)?.let { lastRead(it, today) } ?: "Not read yet"
-                Item({ if (o == null) Disc(Line) { Text(a.take(1), style = Title) } else { val p = if (o.ok) Good else CATS.getValue(UNSORTED).let { it.bg to it.fg }; Disc(p.first) { Ic(if (o.ok) R.drawable.check else R.drawable.warning, p.second, 20.dp) } } },
+                Item({ if (o == null) Disc(Line) { Text(a.take(1), style = Title) } else { val p = if (o.ok) Good else Warn; Disc(p.first) { Ic(if (o.ok) R.drawable.check else R.drawable.warning, p.second, 20.dp) } } },
                     a, sub, onClick = if (edit) ({ ask(Ask.Login(a)) }) else if (o != null && !o.ok && reader) ({ begin(listOf(a)) }) else if (opens) ({ openApp(c, a) }) else null) { if (edit || opens || o != null && !o.ok) Ic(R.drawable.chevron_right) }
             }
         }
@@ -403,8 +393,8 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
 @Composable private fun Danger(back: () -> Unit, add: () -> Unit) {
     var sure by remember { mutableStateOf(false) }
     Screen("Saved passwords", back = back) {
-        val red = CATS.getValue(UNSORTED).bg; val on = Color(0xFFF9DEDC)
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(red).padding(20.dp), Arrangement.spacedBy(16.dp)) {
+        val on = OnPri
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Bad).padding(20.dp), Arrangement.spacedBy(16.dp)) {
             Ic(R.drawable.warning, on)
             Column { Text("This puts your money at risk", style = Title.copy(color = on)); Text("If someone gets past this phone's lock or Dhukuti's, they could sign in to your banks.", style = Lab.copy(color = on)) }
         }
@@ -435,12 +425,8 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
 
 @Composable private fun Accounts(today: LocalDate, back: () -> Unit, ask: (Ask) -> Unit) {
     val l = APPS.values.associateWith(Store::balance); val have = l.keys.mapNotNull(Store::free); val none = l.filterValues { it == null }.keys
-    Screen("Accounts", back = back) {
-        Box24 {
-            Text("Total balance", style = Lab); Hero(have.sum())
-            val kept = l.keys.filter { l[it] != null && Store.keep(it) > 0 }
-            Text((if (kept.isEmpty()) "In ${have.size} account${if (have.size == 1) "" else "s"}" else "After keeping " + kept.joinToString(" and ") { "${plain(Store.keep(it))} in $it" }) + if (none.isEmpty()) "" else ". ${none.joinToString(" and ")} ${if (none.size == 1) "isn't" else "aren't"} included yet.", style = Sub)
-        }
+    val kept = l.keys.filter { l[it] != null && Store.keep(it) > 0 }
+    HeroScreen("Accounts", have.sum(), if (have.isEmpty()) "No balances yet" else "Total balance. " + (if (kept.isEmpty()) "In ${have.size} account${if (have.size == 1) "" else "s"}" else "After keeping " + kept.joinToString(" and ") { "${plain(Store.keep(it))} in $it" }) + if (none.isEmpty()) "" else ". ${none.joinToString(", ")} ${if (none.size == 1) "isn't" else "aren't"} included yet.", back = back) {
         ListCard {
             l.toList().sortedByDescending { it.second ?: Long.MIN_VALUE }.forEach { (a, p) ->
                 fun at(d: LocalDate, m: Int) = dayName(d, today) + ", " + clock(m)
@@ -470,9 +456,9 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun Bottom(close: () -> Unit, secret: Boolean = false, content: @Composable ColumnScope.() -> Unit) =
-    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(true), containerColor = Card, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), scrimColor = Color(0x99000000), properties = ModalBottomSheetProperties(if (secret) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit),
+    ModalBottomSheet(close, Modifier.statusBarsPadding(), sheetState = rememberModalBottomSheetState(true), containerColor = Card, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), scrimColor = Color(0x99000000), properties = ModalBottomSheetProperties(if (secret) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit),
         dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 20.dp).size(32.dp, 4.dp).background(Outline, CircleShape)) }) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 16.dp), Arrangement.spacedBy(20.dp), content = content)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp), Arrangement.spacedBy(16.dp), content = content)
     }
 
 @Composable private fun Sheet(a: Ask, today: LocalDate, set: (Ask?) -> Unit) {
@@ -489,37 +475,38 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
     var name by remember { mutableStateOf("") }; var amount by remember { mutableStateOf(if (edit) plain(t!!.paisa).replace(",", "") else "") }
     val p = typed(amount) ?: 0
     val shares = remember { mutableStateListOf<Pair<String, String>>().apply { t?.shares?.forEach { (n, x) -> add(n to plain(x).replace(",", "")) } } }
+    var equal by remember { mutableStateOf(t?.shares.isNullOrEmpty()) }
     var split by remember { mutableStateOf((a as? Ask.One)?.split == true) }
-    val splits = canSplit(t?.dir ?: -1, pick) && (a as? Ask.Add)?.friends != true; val total = t?.paisa ?: p
+    // Adding by hand starts on what the page you came from is about.
+    var kind by remember { mutableIntStateOf(if ((a as? Ask.Add)?.friends == true) 2 else 0) }
+    val splits = canSplit(t?.dir ?: -1, pick) && kind == 0; val total = t?.paisa ?: p
     val loan = pick in FRIEND; val must = (a as? Ask.Queue)?.notes == true && pick in LOAN
     // Null until chosen; blank is money you borrowed, which is the natural guess when you owe them.
     var what by remember { mutableStateOf(t?.takeIf { it.cat == "Paid back" }?.what) }
     var paid by remember { mutableStateOf(!edit && pick == "Paid back" && friend.isNotBlank()) }
     var sure by remember { mutableStateOf(false) }
     fun who() = friend.trim().let { f -> Store.ledger.friends().keys.firstOrNull { it.equals(f, true) } ?: f }
-    val tiles = when { edit || a is Ask.Add && a.friends -> FRIEND; a is Ask.Add -> OUT_TILES - "Transfer" + COMING_IN; t!!.dir > 0 -> COMING_IN + "Transfer"; t.dir < 0 -> OUT_TILES; else -> OUT_TILES + COMING_IN }
+    fun parts() = if (!splits) emptyMap() else if (equal) shares.associate { it.first to equally(total, shares.size) }.filterValues { it > 0 } else shares.mapNotNull { (n, s) -> typed(s)?.takeIf { it > 0 }?.let { n to it } }.toMap()
+    val byHand = listOf(OUT_TILES - FRIEND.toSet() - "Transfer", COMING_IN, FRIEND)
+    val tiles = when { edit -> FRIEND; a is Ask.Add -> byHand[kind]; t!!.dir > 0 -> COMING_IN + "Transfer"; t.dir < 0 -> OUT_TILES; else -> OUT_TILES + COMING_IN }
     Bottom({ set(null) }) {
         if (edit) {
             Column { Text(if (t!!.cat in LOAN) "Edit loan" else "Edit repayment", style = Head); Text("${dayName(t.date, today)}, ${clock(t.minute)} · ${t.acct}", Modifier.padding(top = 4.dp), style = Sub) }
-            Field(amount, { amount = it }, "Amount in Nrs.", KeyboardType.Decimal)
-        } else if (t != null) Column {
-            Text(title(t), style = Lab)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { Money(plain(t.paisa), if (t.paisa >= 1_000_000) num(36, 56) else num(48, 56), 20, 6.dp) }
-                if (!split && splits) Chip("Split", shares.isNotEmpty(), 16.dp, Pri, R.drawable.group) { split = true }
-            }
+            AmountField(amount) { amount = it }
+        } else if (t != null) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title(t), style = LabM)
+            Money(plain(t.paisa), if (t.paisa >= 1_000_000) num(36, 56) else num(48, 56), 20, 6.dp)
             Text(dayName(t.date, today) + (if (t.minute >= 0) ", " + clock(t.minute) else "") + " · " + t.acct + (if (t.dir > 0) " · Money in" else "") + ((a as? Ask.Queue)?.takeIf { it.ids.size > 1 }?.let { " · ${it.at + 1} of ${it.ids.size}" } ?: ""), style = Sub)
             if (t.notif && t.dir == 0) Text(t.raw, Modifier.padding(top = 12.dp), style = Lab)
+        } else if (split) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Split " + name.trim().ifBlank { "this payment" }, style = LabM); Money(plain(total), num(if (total >= 1_000_000) 36 else 48, 56), 20, 6.dp)
         } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if ((a as Ask.Add).friends) "Add a loan" else "Add a cash payment", Modifier.weight(1f), style = Head)
-                if (!split && splits) Chip("Split", shares.isNotEmpty(), 16.dp, Pri, R.drawable.group) { split = true }
-            }
-            Field(amount, { amount = it }, "Amount in Nrs.", KeyboardType.Decimal)
-            if (!(a as Ask.Add).friends) Field(name, { name = it }, "Where or what for")
+            Seg(listOf("Spent", "Received", "Loan"), kind) { kind = it; paid = false; if (pick !in byHand[it]) pick = null }
+            AmountField(amount, true) { amount = it }
+            if (kind != 2) Field(name, { name = it }, if (kind == 0) "Where or what for" else "Where it came from")
         }
         if (split) {
-            SplitPart(total, pick, shares, { split = false }) {
+            SplitPart(total, pick, shares, equal, { equal = it }, parts(), { split = false }) {
                 if (t != null) Store.sort(t.id, pick!!, note.trim(), "", keep, it) else Store.addByHand(name.trim().ifBlank { pick!! }, p, pick!!, note.trim(), "", shares = it)
                 next()
             }
@@ -529,43 +516,44 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
             val to = who()
             PaidPart(to, what ?: if ((Store.ledger.friends()[to] ?: 0) < 0) "" else null, { what = it }, note, { note = it }, t != null && !edit || p > 0, { paid = false }) { w ->
                 if (edit) Store.edit(t!!.id, p, "Paid back", note.trim(), to, w)
-                else if (t != null) Store.sort(t.id, "Paid back", note.trim(), to, what = w) else Store.addByHand(name.trim().ifBlank { to }, p, "Paid back", note.trim(), to, w)
+                else if (t != null) Store.sort(t.id, "Paid back", note.trim(), to, what = w) else Store.addByHand(name.trim().takeIf { kind != 2 }.orEmpty().ifBlank { to }, p, "Paid back", note.trim(), to, w)
                 next()
             }
             return@Bottom
         }
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            tiles.chunked(4).forEach { r ->
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    r.forEach { x ->
-                        val on = pick == x
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (on) Pill else Color.Transparent).clickable(role = Role.RadioButton) { pick = x; paid = x == "Paid back" && friend.isNotBlank() }.semantics { selected = on }.padding(vertical = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-                            CatIcon(x, 48.dp); Text(x, style = Tiny.copy(color = if (on) OnPill else Ink2), maxLines = 1)
-                        }
-                    }
-                    repeat(4 - r.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
+        val whom = @Composable {
+            val known = (listOf((a as? Ask.Add)?.friend ?: t?.friend.orEmpty()) + Store.ledger.friends().keys).filter { it.isNotBlank() }.distinct()
+            var naming by remember { mutableStateOf(known.isEmpty() || friend.isNotBlank() && friend !in known) }
+            if (known.isNotEmpty()) People(known, { !naming && it == friend }, { friend = it; naming = false }) { friend = ""; naming = true }
+            if (naming) Field(friend, { friend = it }, "Friend's name")
         }
+        // A loan added by hand starts with who it is, so a friend already chosen can be seen.
+        val first = a is Ask.Add && kind == 2
+        if (first) whom()
+        // As many columns as fill every row, where that is possible.
+        val across = if (tiles.size % 4 == 0 || tiles.size % 3 != 0) 4 else 3
+        Tiles(tiles, across) { x -> Tile(pick == x, x, { pick = x; paid = x == "Paid back" && friend.isNotBlank() }) { CATS.getValue(x).let { Ic(it.icon, it.fg, 28.dp) } } }
         if (loan) {
-            Field(friend, { friend = it }, "Friend's name")
-            val known = Store.ledger.friends().keys.filter { it != friend }
-            if (known.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { known.forEach { Chip(it, false) { friend = it } } }
+            if (!first) whom()
             if (pick != "Paid back") Field(note, { note = it }, if (must) "What was it for?" else if (pick in LOAN) "What was it for? (optional)" else "Note (optional)")
         } else Field(note, { note = it }, "Note (optional)")
+        if (splits) Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Track)) {
+            val with = parts().keys
+            Item({ Ic(R.drawable.group, Pri) }, "Split with friends", if (total <= 0) "Enter the amount first" else if (with.isEmpty()) "Only you" else "With " + with.joinToString(", "), onClick = if (total > 0) ({ split = true }) else null) { Ic(R.drawable.chevron_right) }
+        }
         if (t != null && !loan && t.dir <= 0 && t.pair == 0L && t.acct != CASH && !t.nameless) Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text("Remember for this shop", style = Name); Text("Off for shops that sell a bit of everything", style = Sub) }
             Switch(keep, { keep = it }, Modifier.semantics { contentDescription = "Remember for this shop" })
         }
         Column {
-            val parts = shares.mapNotNull { (n, s) -> typed(s)?.takeIf { it > 0 }?.let { n to it } }.toMap().takeIf { splits }.orEmpty()
+            val parts = parts()
             val over = parts.values.sum() > total
             if (over) Text(tooMuch(total), Modifier.padding(bottom = 12.dp), style = Sub.copy(color = Bad))
             if (pick == "Paid back") Btn("Next", enabled = friend.isNotBlank()) { paid = true }
             else Btn("Save", enabled = pick != null && (!loan || friend.isNotBlank()) && (!must || note.isNotBlank()) && (t != null && !edit || p > 0) && !over) {
                 val who = if (loan) who() else ""
                 if (edit) Store.edit(t!!.id, p, pick!!, note.trim(), who)
-                else if (t != null) Store.sort(t.id, pick!!, note.trim(), who, keep && !loan, parts) else Store.addByHand(name.trim().ifBlank { if (loan) who else pick!! }, p, pick!!, note.trim(), who, shares = parts)
+                else if (t != null) Store.sort(t.id, pick!!, note.trim(), who, keep && !loan, parts) else Store.addByHand(name.trim().takeIf { kind != 2 }.orEmpty().ifBlank { if (loan) who else pick!! }, p, pick!!, note.trim(), who, shares = parts)
                 next()
             }
             if (t != null && (t.notif || t.acct == CASH)) Btn(if (t.acct != CASH) "Not a payment" else if (sure) "Tap again to remove" else "Remove", false) { if (t.acct == CASH && !sure) sure = true else { Store.sort(t.id, IGNORED); next() } }
@@ -587,37 +575,72 @@ private fun minus(p: Long) = if (p < 0) "−" else ""
     }
     Field(note, setNote, "Note (optional)")
     if (what != null) Text(if (what == "") "Lowers what you owe $to. Not counted as spending." else "Counts as $what in your spending. What you owe $to stays the same.", style = Sub)
-    Column { Btn("Save", enabled = ready && what != null) { save(what!!) }; Btn("Back", false, onClick = back) }
+    BackSave(ready && what != null, back) { save(what!!) }
 }
 
 private fun tooMuch(total: Long) = "The shares add up to more than Nrs. ${plain(total)}."
 
-/** Friends' shares are typed in; yours is whatever is left. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable private fun SplitPart(total: Long, pick: String?, shares: SnapshotStateList<Pair<String, String>>, back: () -> Unit, save: (Map<String, Long>) -> Unit) {
+/** Split equally, or with each share typed in. Yours is whatever is left. */
+@Composable private fun SplitPart(total: Long, pick: String?, shares: SnapshotStateList<Pair<String, String>>, equal: Boolean, setEqual: (Boolean) -> Unit, parts: Map<String, Long>, back: () -> Unit, save: (Map<String, Long>) -> Unit) {
     var naming by remember { mutableStateOf(false) }; var name by remember { mutableStateOf("") }
     val known = Store.ledger.friends().keys
     fun add(n: String) { val x = n.trim(); if (x.isNotEmpty() && shares.none { it.first.equals(x, true) }) shares.add((known.firstOrNull { it.equals(x, true) } ?: x) to ""); naming = false; name = "" }
-    val wrong = shares.any { it.second.isNotBlank() && typed(it.second) == null }
-    val left = total - shares.sumOf { typed(it.second) ?: 0 }
-    Column {
-        Item({ CatIcon(pick ?: UNSORTED) }, "You", pick ?: "Choose a category", 0.dp, onClick = back) { Text((if (left < 0) "−" else "") + plain(kotlin.math.abs(left)), Modifier.padding(end = 16.dp), style = Amt.copy(color = if (left < 0) Bad else Ink)) }
+    val wrong = !equal && shares.any { it.second.isNotBlank() && typed(it.second) == null }
+    val left = total - parts.values.sum()
+    People((known + shares.map { it.first }).distinct(), { n -> shares.any { it.first == n } }, { n -> if (!shares.removeAll { it.first == n }) add(n) }) { naming = true }
+    if (naming) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.weight(1f)) { Field(name, { name = it }, "Friend's name") }; Chip("Add", false, 16.dp, Pri) { add(name) } }
+    Seg(listOf("Equally", "Set amounts"), if (equal) 0 else 1) {
+        // Typing starts from the equal shares.
+        if (equal && it == 1) shares.indices.forEach { i -> shares[i] = shares[i].first to plain(equally(total, shares.size)).replace(",", "") }
+        setEqual(it == 0)
+    }
+    ListCard(Track) {
+        Item({ CatIcon(pick ?: UNSORTED) }, "You", pick ?: "Go back to choose a category") { Text((if (left < 0) "−" else "") + plain(kotlin.math.abs(left)), Modifier.padding(end = if (equal) 0.dp else 16.dp), style = Amt.copy(color = if (left < 0) Bad else Ink)) }
         shares.forEachIndexed { i, (n, s) ->
-            Item({ Disc(Line) { Text(n.take(1).uppercase(), style = Title) } }, n, if ((typed(s) ?: 0) > 0) "Owes you" else "Enter their share", 0.dp, 72.dp) {
-                OutlinedTextField(s, { shares[i] = n to it }, Modifier.width(112.dp).semantics { contentDescription = "$n's share in Nrs." }, textStyle = Amt.copy(textAlign = TextAlign.End), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+            Item({ Disc(Line) { Text(n.take(1).uppercase(), style = Title) } }, n, if ((parts[n] ?: 0) > 0) "Owes you" else "Enter their share") {
+                if (equal) Text(plain(parts[n] ?: 0), style = Amt)
+                else OutlinedTextField(s, { shares[i] = n to it }, Modifier.width(112.dp).semantics { contentDescription = "$n's share in Nrs." }, textStyle = Amt.copy(textAlign = TextAlign.End), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
             }
         }
     }
-    if (naming) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.weight(1f)) { Field(name, { name = it }, "Friend's name") }; Chip("Add", false, 16.dp, Pri) { add(name) } }
-    else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Chip("Add friend", false, 16.dp, Pri, R.drawable.add) { naming = true }
-        known.filter { k -> shares.none { it.first == k } }.forEach { Chip(it, false, 16.dp) { add(it) } }
-    }
     val bad = if (wrong) "Enter the shares as amounts, like 150 or 150.50." else if (left < 0) tooMuch(total) else null
-    Text(bad ?: "Your spending counts Nrs. ${plain(left)}. Friends owe you Nrs. ${plain(total - left)}.", style = Sub.copy(color = if (bad != null) Bad else Ink3))
-    Column {
-        Btn("Save", enabled = total > 0 && bad == null && pick != null && name.isBlank()) { save(shares.mapNotNull { (n, s) -> typed(s)?.takeIf { it > 0 }?.let { n to it } }.toMap()) }
-        Btn("Back", false, onClick = back)
+    Text(bad ?: "Your spending counts Nrs. ${plain(left)}. Friends owe you Nrs. ${plain(total - left)}.", Modifier.fillMaxWidth(), style = Sub.copy(color = if (bad != null) Bad else Ink3), textAlign = TextAlign.Center)
+    BackSave(total > 0 && bad == null && pick != null && name.isBlank(), back) { save(parts) }
+}
+
+@Composable private fun BackSave(ready: Boolean, back: () -> Unit, save: () -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Btn("Back", modifier = Modifier.weight(1f), quiet = true, onClick = back); Btn("Save", enabled = ready, modifier = Modifier.weight(1f), onClick = save)
+}
+
+@Composable private fun Seg(names: List<String>, now: Int, pick: (Int) -> Unit) = Row(Modifier.fillMaxWidth().background(Bg, CircleShape).padding(4.dp)) {
+    names.forEachIndexed { i, n ->
+        Box(Modifier.weight(1f).height(48.dp).clip(CircleShape).background(if (i == now) Pill else Color.Transparent).clickable(role = Role.Tab) { pick(i) }.semantics { selected = i == now }, Alignment.Center) { Text(n, style = LabM.copy(color = if (i == now) OnPill else Ink2)) }
+    }
+}
+
+@Composable private fun <T> Tiles(all: List<T>, across: Int, tile: @Composable RowScope.(T) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    all.chunked(across).forEach { r -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { r.forEach { tile(it) }; repeat(across - r.size) { Spacer(Modifier.weight(1f)) } } }
+}
+
+@Composable private fun RowScope.Tile(on: Boolean, name: String, onClick: () -> Unit, icon: @Composable () -> Unit) =
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (on) Pill else Track).clickable(role = Role.Button, onClick = onClick).semantics { selected = on }.padding(horizontal = 4.dp, vertical = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+        icon(); Text(name, style = Tiny.copy(color = if (on) OnPill else Ink2), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+
+/** Friends as tiles, with New at the end for someone who isn't there yet. */
+@Composable private fun People(names: List<String>, on: (String) -> Boolean, tap: (String) -> Unit, new: () -> Unit) = Tiles(names + null, (5 downTo 3).firstOrNull { (names.size + 1) % it == 0 } ?: 5) { n ->
+    if (n == null) Tile(false, "New", new) { Box(Modifier.size(40.dp).border(1.dp, Outline, CircleShape), Alignment.Center) { Ic(R.drawable.add, Pri) } }
+    else Tile(on(n), n, { tap(n) }) { Disc(if (on(n)) Pri else Line) { Text(n.take(1).uppercase(), style = Title.copy(color = if (on(n)) OnPri else Ink)) } }
+}
+
+/** The amount, typed straight into the large figure. Tapping anywhere on its row starts typing. */
+@Composable private fun AmountField(v: String, now: Boolean = false, set: (String) -> Unit) {
+    val focus = remember { FocusRequester() }; val style = num(if (v.length > 7) 36 else 56, 64); val keys = LocalSoftwareKeyboardController.current
+    if (now) LaunchedEffect(Unit) { focus.requestFocus() }
+    Row(Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) { focus.requestFocus(); keys?.show() }, Arrangement.Center) {
+        Text("Nrs.", Modifier.alignByBaseline(), style = num(22, 26, FontWeight.Medium, Ink2)); Spacer(Modifier.width(6.dp))
+        BasicTextField(v, { if (it.length <= 12) set(it) }, Modifier.alignByBaseline().width(IntrinsicSize.Min).focusRequester(focus).semantics { contentDescription = "Amount in Nrs." }, textStyle = style, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), cursorBrush = SolidColor(Pri)) { box -> Box { if (v.isEmpty()) Text("0", style = style.copy(color = Outline)); box() } }
     }
 }
 

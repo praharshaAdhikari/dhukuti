@@ -35,6 +35,9 @@ const val IGNORED = "Not a payment"
 val COMING_IN = listOf("Income", "Got back", "Borrowed")
 /** Only money you spend can be shared out. A [dir] of 0 is a payment whose screen did not say. */
 fun canSplit(dir: Int, cat: String?) = dir <= 0 && cat !in FRIEND && cat !in COMING_IN && cat != "Transfer"
+
+/** Each friend's share when a payment is split equally with [friends] of them. Yours is what is left, so it takes the odd paisa. */
+fun equally(total: Long, friends: Int) = total / (friends + 1)
 fun shopKey(s: String) = s.lowercase().filter(Char::isLetterOrDigit)
 
 private val WORDS = listOf(

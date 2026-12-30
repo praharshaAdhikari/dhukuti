@@ -287,4 +287,9 @@ class LedgerTest {
         assertEquals(null, nextTap(SID, listOf(skip, other), 1, emptyMap()))
         assertEquals(null, nextTap(NABIL, listOf(skip, other), 1, mapOf(SKIP to 2)))
     }
+
+    @Test fun equalSharesNeverPassTheTotal() {
+        assertEquals(20000L, equally(60000, 2)); assertEquals(33333L, equally(100000, 2)); assertEquals(100000L, equally(100000, 0))
+        for (total in 0L..50L) for (n in 1..7) { val mine = total - equally(total, n) * n; assertTrue(mine >= equally(total, n)) }
+    }
 }
