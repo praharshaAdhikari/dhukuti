@@ -26,6 +26,13 @@ class PagesTest {
         assertEquals("a friend's page is under Friends", 1, side("friend", "activity", up)); assertEquals(-1, side("friend", "trends", up))
     }
 
+    /** An iPhone's tab comes back to the page it was on, which slides in like the tab itself. */
+    @Test fun aTabThatKeptItsPageStillSwitches() {
+        val up = { p: String -> above(p, "home", "home", false) }
+        assertEquals(Go.Switch, way("home", "friend", true, up)); assertEquals(1, side("home", "friend", up)); assertEquals(Go.Switch, way("friend", "setup", true, up)); assertEquals(-1, side("friend", "setup", up))
+        assertEquals(Go.Push, way("friends", "friend", true, up)); assertEquals(Go.Pop, way("friend", "friends", true, up)); assertEquals(Go.Pop, way("setup", "home", true, up))
+    }
+
     @Test fun aSwipeTurnsTheTab() {
         assertEquals("a slow short pull", false, turns(0.3f, 0.2f)); assertEquals("past the middle", true, turns(0.5f, 0f))
         assertEquals("a quick flick", true, turns(0.1f, 3f)); assertEquals("flicked back again", false, turns(0.7f, -3f))

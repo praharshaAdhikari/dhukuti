@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- pack.sh adds the version, the oldest iOS it runs on and the platform. -->
+<plist version="1.0"><dict>
+    <key>CFBundleExecutable</key><string>Dhukuti</string>
+    <key>CFBundleIdentifier</key><string>np.dhukuti</string>
+    <key>CFBundleName</key><string>Dhukuti</string>
+    <key>CFBundleDisplayName</key><string>Dhukuti</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>LSRequiresIPhoneOS</key><true/>
+    <key>UIDeviceFamily</key><array><integer>1</integer></array>
+    <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
+    <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
+    <key>UILaunchScreen</key><dict/>
+    <key>CFBundleIcons</key><dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>Icon</string></array></dict></dict>
+    <!-- Compose stops the app without this one. It lets newer iPhones move at 120 frames a second. -->
+    <key>CADisableMinimumFrameDurationOnPhone</key><true/>
+    <!-- Puts Dhukuti in the share list for statement files, which it gets its own copy of. -->
+    <key>CFBundleDocumentTypes</key><array><dict>
+        <key>CFBundleTypeName</key><string>Statement</string>
+        <key>CFBundleTypeRole</key><string>Viewer</string>
+        <key>LSHandlerRank</key><string>Alternate</string>
+        <key>LSItemContentTypes</key><array><string>com.adobe.pdf</string><string>com.microsoft.excel.xls</string></array>
+    </dict></array>
+    <key>LSSupportsOpeningDocumentsInPlace</key><false/>
+    <key>ITSAppUsesNonExemptEncryption</key><false/>
+</dict></plist>

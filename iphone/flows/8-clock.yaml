@@ -1,0 +1,11 @@
+appId: np.dhukuti
+---
+- tapOn: Activity
+- waitForAnimationToEnd
+- swipe: { start: "50%, 80%", end: "50%, 25%" }
+- swipe: { start: "50%, 80%", end: "50%, 25%" }
+- waitForAnimationToEnd
+- takeScreenshot: 8-down
+- tapOn: { point: "15%, 3%" }
+- waitForAnimationToEnd
+- takeScreenshot: 8-top

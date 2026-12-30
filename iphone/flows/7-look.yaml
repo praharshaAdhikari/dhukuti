@@ -1,0 +1,14 @@
+appId: np.dhukuti
+---
+- tapOn: Settings
+- waitForAnimationToEnd
+- takeScreenshot: 7-settings
+- tapOn: Dark
+- waitForAnimationToEnd
+- takeScreenshot: 7-dark
+- tapOn: { point: "12%, 9%" }
+- waitForAnimationToEnd
+- takeScreenshot: 7-dark-home
+- tapOn: Trends
+- waitForAnimationToEnd
+- takeScreenshot: 7-dark-trends

@@ -12,6 +12,8 @@ import kotlin.reflect.KClass
 // The few JUnit and Java calls the Android tests make, so the same test files run here.
 fun assertEquals(expected: Any?, actual: Any?) = kotlin.test.assertEquals(expected, actual)
 fun assertEquals(message: String, expected: Any?, actual: Any?) = kotlin.test.assertEquals(expected, actual, message)
+fun assertEquals(expected: Float, actual: Float, within: Float) = kotlin.test.assertEquals(expected, actual, within)
+fun assertEquals(message: String, expected: Float, actual: Float, within: Float) = kotlin.test.assertEquals(expected, actual, within, message)
 fun assertTrue(ok: Boolean) = kotlin.test.assertTrue(ok)
 fun assertTrue(message: String, ok: Boolean) = kotlin.test.assertTrue(ok, message)
 fun assertFalse(ok: Boolean) = kotlin.test.assertFalse(ok)

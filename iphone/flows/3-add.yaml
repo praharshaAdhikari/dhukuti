@@ -1,0 +1,17 @@
+appId: np.dhukuti
+---
+- tapOn: Add a payment
+- waitForAnimationToEnd
+- takeScreenshot: 3-new
+- inputText: "450"
+- tapOn: Where or what for
+- inputText: Momo House
+- waitForAnimationToEnd
+- takeScreenshot: 3-typed
+- tapOn: Snacks
+- waitForAnimationToEnd
+- takeScreenshot: 3-picked
+- tapOn: Save
+- waitForAnimationToEnd
+- assertVisible: "Momo House.*"
+- takeScreenshot: 3-saved

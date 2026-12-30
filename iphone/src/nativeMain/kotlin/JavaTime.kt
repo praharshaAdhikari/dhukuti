@@ -9,6 +9,7 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.UtcOffset
 import kotlinx.datetime.atTime
+import kotlinx.datetime.daysUntil
 import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
@@ -21,6 +22,8 @@ import kotlin.time.Instant
 data class LocalDate(internal val d: kotlinx.datetime.LocalDate) : Comparable<LocalDate> {
     val year get() = d.year; val month get() = Month.of(d.month.number); val dayOfMonth get() = d.day; val dayOfWeek get() = d.dayOfWeek
     fun plusDays(n: Long) = LocalDate(d.plus(n, DateTimeUnit.DAY)); fun minusDays(n: Long) = plusDays(-n)
+    fun withMonth(m: Int) = of(year, m, minOf(dayOfMonth, of(year, m, 1).lengthOfMonth())); fun withDayOfMonth(n: Int) = of(year, d.month.number, n)
+    fun lengthOfMonth() = withDayOfMonth(1).let { a -> a.d.daysUntil(a.d.plus(1, DateTimeUnit.MONTH)) }
     fun atStartOfDay() = LocalDateTime(d.atTime(0, 0))
     fun isAfter(o: LocalDate) = this > o
     fun format(f: DateTimeFormatter) = f.format(this)
@@ -38,6 +41,7 @@ data class LocalDate(internal val d: kotlinx.datetime.LocalDate) : Comparable<Lo
 data class LocalDateTime(internal val t: kotlinx.datetime.LocalDateTime) : Comparable<LocalDateTime> {
     val hour get() = t.hour; val minute get() = t.minute
     fun toLocalDate() = LocalDate(t.date)
+    fun format(f: DateTimeFormatter) = f.format(toLocalDate())
     fun minusSeconds(n: Long) = LocalDateTime((t.toInstant(TimeZone.UTC) - n.seconds).toLocalDateTime(TimeZone.UTC))
     fun withNano(n: Int) = LocalDateTime(kotlinx.datetime.LocalDateTime(t.date, LocalTime(t.hour, t.minute, t.second, n)))
     fun withSecond(s: Int) = LocalDateTime(kotlinx.datetime.LocalDateTime(t.date, LocalTime(t.hour, t.minute, s, t.nanosecond)))

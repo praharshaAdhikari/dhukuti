@@ -1,6 +1,5 @@
 package np.dhukuti
 
-import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -23,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -48,7 +48,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.scrollable
@@ -70,11 +69,12 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** Whether the app is in light mode. Set when it opens; Android opens it again when the choice or the phone's setting changes. */
-var light = false
+var light by mutableStateOf(false)
 private fun two(dark: Long, day: Long) = Color(if (light) day else dark)
 /** The whole palette, dark then light. Screens use these names and never define a colour of their own. */
 val Pri = Color(0xFFDDB03F); val OnPri = Color(0xFF2B1D00) // buttons
@@ -173,10 +173,24 @@ private val Lined = compositionLocalOf { false }
 /** The title stays in the middle: an empty side still takes the width of one button. */
 @Composable private fun Bar(title: String, lead: (@Composable () -> Unit)?, action: @Composable () -> Unit) =
     Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(48.dp)) { lead?.invoke() }; Text(title, Modifier.weight(1f), style = Title, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis); Box(Modifier.width(48.dp)) { action() }
+        val side = Modifier.width(if (lead == null) 48.dp else leadWide())
+        Box(side) { lead?.invoke() }; Text(title, Modifier.weight(1f), style = Title, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis); Box(side, Alignment.TopEnd) { action() }
     }
 
-private fun backBtn(go: (() -> Unit)?, tint: Color = Ink2): (@Composable () -> Unit)? = go?.let { { IconBtn(R.drawable.arrow_back, "Back", tint, it) } }
+/** The name of the page before, which iPhones show beside the Back arrow. Null on Android and on the tabs. */
+val LocalBefore = compositionLocalOf<String?> { null }
+@Composable private fun leadWide() = if (LocalBefore.current == null) 48.dp else 104.dp
+
+private fun backBtn(go: (() -> Unit)?, tint: Color? = null): (@Composable () -> Unit)? = go?.let { { LocalBefore.current.let { before ->
+    if (before == null) IconBtn(R.drawable.arrow_back, "Back", tint ?: Ink2, it)
+    else Row(Modifier.height(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = it).padding(end = 12.dp).semantics(true) {}, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.rotate(180f)) { Ic(R.drawable.chevron_right, tint ?: Acc, 32.dp) }; Text(before, style = Name.copy(color = tint ?: Acc), maxLines = 1)
+    }
+} } }
+
+/** Goes up by one when the open page should go back to its top. Only iPhones ask, with a tap on the clock or on the open tab. */
+var toTop by mutableIntStateOf(0)
+@Composable private fun ToTop(go: suspend () -> Unit) { val front by rememberUpdatedState(LocalFront.current); val top by rememberUpdatedState(go); LaunchedEffect(Unit) { snapshotFlow { toTop }.drop(1).collect { if (front) launch { top() } } } }
 
 /** The one button that adds a payment. It shrinks to the + away from the top, so it hides less of the list. */
 @Composable private fun BoxScope.AddBtn(wide: Boolean, onClick: () -> Unit) =
@@ -189,6 +203,7 @@ private fun room(add: (() -> Unit)?) = if (add == null) 24.dp else 88.dp
 
 @Composable fun Screen(title: String, action: @Composable () -> Unit = {}, back: (() -> Unit)? = null, add: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
     val s = rememberScrollState(); val top by remember { derivedStateOf { s.value == 0 } }
+    ToTop { s.animateScrollTo(0) }
     Bar(title, backBtn(back), action)
     Box(Modifier.weight(1f)) {
         Column(Modifier.fillMaxSize().verticalScroll(s).padding(start = 16.dp, end = 16.dp, bottom = room(add)), Arrangement.spacedBy(16.dp), content = content)
@@ -232,7 +247,7 @@ fun fold(at: Float, by: Float, range: Int) = if (range <= 0) at else (at - by / 
 /** A screen led by one amount on the brand gradient, which runs behind the status bar. [figs] sit on a card across its lower edge. */
 @Composable fun HeroScreen(title: String, paisa: Long, caption: String, figs: List<Fig> = emptyList(), back: (() -> Unit)? = null, lead: (@Composable () -> Unit)? = backBtn(back, OnBrand), action: @Composable () -> Unit = {}, add: (() -> Unit)? = null, chart: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     val s = rememberScrollState()
-    Hero(s, if (back == null) tabsFold else rememberSaveable(saver = Saver({ it.at }, { Fold(it) })) { Fold() }, title, paisa, caption, lead, action, add, chart, if (figs.isEmpty()) null else { {
+    Hero(s, if (back == null) tabsFold else rememberSaveable(saver = Saver({ it.at }, { Fold(it) })) { Fold() }, title, paisa, caption, lead, action, add, chart, { s.animateScrollTo(0) }, if (figs.isEmpty()) null else { {
         figs.forEachIndexed { i, f ->
             if (i > 0) Box(Modifier.padding(vertical = 12.dp).width(1.dp).fillMaxHeight().background(Line))
             Figure(f.value, f.label, Modifier.weight(1f).then(f.go?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier).semantics(true) {})
@@ -242,7 +257,7 @@ fun fold(at: Float, by: Float, range: Int) = if (range <= 0) at else (at - by / 
 
 /** The same for a list that can grow long, with choices on the card instead of figures. */
 @Composable fun LongHeroScreen(title: String, paisa: Long, caption: String, choices: List<String>, chosen: String, choose: (String) -> Unit, s: LazyListState, lead: (@Composable () -> Unit)?, action: @Composable () -> Unit, add: () -> Unit, chart: @Composable () -> Unit, content: LazyListScope.() -> Unit) {
-    Hero(s, tabsFold, title, paisa, caption, lead, action, add, chart, {
+    Hero(s, tabsFold, title, paisa, caption, lead, action, add, chart, { s.animateScrollToItem(0) }, {
         Row(Modifier.fillMaxSize().padding(6.dp)) { choices.forEach { x ->
             Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(if (x == chosen) Pill else Color.Transparent).clickable(role = Role.Button) { choose(x) }.semantics { selected = x == chosen }, Alignment.Center) {
                 Text(x, style = LabM.copy(color = if (x == chosen) OnPill else Ink2), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -254,7 +269,7 @@ fun fold(at: Float, by: Float, range: Int) = if (range <= 0) at else (at - by / 
 /**
  * The gold top above a list. Scrolling up first shrinks it until only the title, with the amount beside it, and the card are left. It opens again once the list is back at its start, or at a sharp scroll back, and never stays part of the way.
  */
-@Composable private fun Hero(s: ScrollableState, fold: Fold, title: String, paisa: Long, caption: String, lead: (@Composable () -> Unit)?, action: @Composable () -> Unit, add: (() -> Unit)?, chart: @Composable () -> Unit, card: (@Composable RowScope.() -> Unit)?, list: @Composable () -> Unit) {
+@Composable private fun Hero(s: ScrollableState, fold: Fold, title: String, paisa: Long, caption: String, lead: (@Composable () -> Unit)?, action: @Composable () -> Unit, add: (() -> Unit)?, chart: @Composable () -> Unit, top: suspend () -> Unit, card: (@Composable RowScope.() -> Unit)?, list: @Composable () -> Unit) {
     val by = LocalAside.current; val clock = WindowInsets.safeDrawing; val open by remember(fold) { derivedStateOf { fold.at == 0f } }
     // In pixels, open: how tall the gold is, how much the top can shrink, and where the part below the amount starts.
     val tall = remember { mutableIntStateOf(0) }; val range = remember { mutableIntStateOf(0) }; val under = remember { mutableIntStateOf(0) }
@@ -283,10 +298,9 @@ fun fold(at: Float, by: Float, range: Int) = if (range <= 0) at else (at - by / 
     // The amount beside the title comes in once the big one has gone.
     val beside by remember(fold) { derivedStateOf { gone() >= with(density) { 50.dp.toPx() } } }; val join by animateFloatAsState(if (beside) 1f else 0f, tween(200), label = "")
     // Dark clock and battery, as there is always gold behind them.
-    if (front) LocalActivity.current?.window?.let { w -> DisposableEffect(Unit) {
-        val bar = WindowCompat.getInsetsController(w, w.decorView); bar.isAppearanceLightStatusBars = true
-        onDispose { bar.isAppearanceLightStatusBars = light }
-    } }
+    if (front) DarkClock()
+    ToTop { fold.to(0f, scope); top() }
+    val leads = if (lead == null) 48.dp else leadWide()
     val n = kotlin.math.abs(paisa); val size = if (n >= 1_000_000_000) 36 else if (n >= 10_000_000) 44 else 56 // a long amount gets smaller digits, in the same height
     val amount = (if (paisa < 0) "−" else "") + whole(paisa); val high = lines(56, 64); val cardHigh = 24.dp + lines(18, 24) + lines(12, 16)
     Box(Modifier.fillMaxSize().nestedScroll(nest).drawBehind {
@@ -306,7 +320,7 @@ fun fold(at: Float, by: Float, range: Int) = if (range <= 0) at else (at - by / 
                 if (card == null) Spacer(Modifier.height(24.dp)) else Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).fillMaxWidth().shadow(6.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(Raised).height(cardHigh), Arrangement.Start, Alignment.CenterVertically, card)
             }
             // Takes touches, so nothing hidden behind the title can be tapped.
-            Row(Modifier.pointerInput(Unit) {}.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), Arrangement.SpaceBetween, Alignment.Bottom) { Box(Modifier.size(48.dp)) { lead?.invoke() }; Box(Modifier.size(48.dp)) { action() } }
+            Row(Modifier.pointerInput(Unit) {}.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), Arrangement.SpaceBetween, Alignment.Bottom) { Box(Modifier.height(48.dp).widthIn(min = 48.dp)) { lead?.invoke() }; Box(Modifier.size(48.dp)) { action() } }
             Text(title, style = Title.copy(color = OnBrand), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("Nrs.", style = num(22, 26, FontWeight.Medium, OnBrand), maxLines = 1)
             Text(amount, style = num(size, 64, c = OnBrand).copy(letterSpacing = (-0.02).em), maxLines = 1)
@@ -316,9 +330,9 @@ fun fold(at: Float, by: Float, range: Int) = if (range <= 0) at else (at - by / 
         }) { m, k ->
             val w = k.maxWidth; val slim = slim(); val top = slim - 56.dp.roundToPx(); val free = Constraints(maxWidth = w)
             val unit = m[4].measure(free); val digits = m[5].measure(free); val rest = m[1].measure(Constraints(minWidth = w, maxWidth = w))
-            val space = 8.dp.toPx(); val gap = 6.dp.toPx(); val small = m[6].measure(free)
+            val space = 8.dp.toPx(); val sides = (leads * 2 + 16.dp).toPx(); val gap = 6.dp.toPx(); val small = m[6].measure(free)
             // Side by side, the title and the amount fit between the two buttons.
-            val name = m[3].measure(Constraints(maxWidth = (w - 112.dp.toPx() - space - small.width).toInt().coerceAtLeast(0)))
+            val name = m[3].measure(Constraints(maxWidth = (w - sides - space - small.width).toInt().coerceAtLeast(0)))
             under.intValue = top + (64.dp + high).roundToPx(); val full = under.intValue + rest.height
             tall.intValue = full - if (card == null) 0 else 32.dp.roundToPx()
             range.intValue = (full - slim - if (card == null) 0 else (8.dp + cardHigh).roundToPx()).coerceAtLeast(0)

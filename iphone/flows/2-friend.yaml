@@ -1,0 +1,26 @@
+appId: np.dhukuti
+---
+- tapOn: Friends
+- tapOn: "Maya.*"
+- waitForAnimationToEnd
+- assertVisible: Maya owes you
+- takeScreenshot: 2-friend
+# Dragged part of the way from the edge, then let go: it stays.
+- swipe: { start: "1%, 50%", end: "30%, 50%", duration: 2500 }
+- waitForAnimationToEnd
+- takeScreenshot: 2-after-short-drag
+- swipe: { start: "1%, 50%", end: "90%, 50%", duration: 600 }
+- waitForAnimationToEnd
+- assertNotVisible: Maya owes you
+- takeScreenshot: 2-back
+- tapOn: "Maya.*"
+- waitForAnimationToEnd
+# The tab keeps its place, and tapping it again goes to its first page.
+- tapOn: Home
+- waitForAnimationToEnd
+- tapOn: { text: "Friends", index: 0, below: "Latest payments" }
+- waitForAnimationToEnd
+- assertVisible: Maya owes you
+- tapOn: { point: "12%, 9%" }
+- waitForAnimationToEnd
+- assertNotVisible: Maya owes you

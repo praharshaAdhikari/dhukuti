@@ -1,8 +1,5 @@
 package np.dhukuti
 
-import android.content.Context
-import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,7 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,35 +17,31 @@ import java.time.temporal.ChronoUnit
 
 /** Accounts whose files can be read, and what kind of file each one gives. Alphabetical. */
 val IMPORTS = mapOf(ESEWA to "Excel file", GIME to "PDF file", NABIL to "PDF file", SANIMA to "PDF file", SID to "PDF file")
-private const val MAX_FILE = 8 * 1024 * 1024
+/** Larger than any statement, so choosing a video by mistake does not fill the memory. */
+const val MAX_FILE = 8 * 1024 * 1024
+
+/** Reads a file that was chosen: its name, and what is in it or null when it can't be opened. */
+typealias Chosen = () -> Pair<String, ByteArray?>
 
 /** The files being imported, kept while the screens turn or redraw. */
 object Import {
     var files by mutableStateOf<List<Picked>>(emptyList()); private set
     var added by mutableStateOf<List<Long>>(emptyList()); private set
     /** Files another app sent, waiting to be opened. */
-    var shared by mutableStateOf<List<Uri>>(emptyList())
+    var shared by mutableStateOf<List<Chosen>>(emptyList())
     val good get() = files.filter { it.stmt != null }
 
-    suspend fun open(c: Context, uris: List<Uri>) {
-        val read = withContext(Dispatchers.IO) {
-            uris.map { u ->
-                val name = runCatching { c.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { q -> if (q.moveToFirst()) q.getString(0) else null } }.getOrNull() ?: "File"
-                val bytes = runCatching { load(c, u) }.getOrNull()
-                try { name to bytes?.let { statement(c, it) } to if (bytes == null) "Dhukuti couldn't open this file" else "Not a statement Dhukuti can read" } catch (x: Unusable) { name to null to x.message!! }
+    suspend fun open(files: List<Chosen>, statement: (ByteArray) -> Statement?) {
+        val read = withContext(Dispatchers.Default) {
+            files.map { f ->
+                val (name, bytes) = f()
+                try { name to bytes?.let(statement) to if (bytes == null) "Dhukuti couldn't open this file" else "Not a statement Dhukuti can read" } catch (x: Unusable) { name to null to x.message!! }
             }
         }
-        files = check(read.map { (f, why) -> Triple(f.first, f.second, why) }, Store.ledger.copy()) { Store.upto(it) }
+        this.files = check(read.map { (f, why) -> Triple(f.first, f.second, why) }, Store.ledger.copy()) { Store.upto(it) }
     }
 
     fun save() { added = Store.import(good.map { it.stmt!! }) }
-
-    /** Null when the file is larger than any statement, so choosing a video by mistake does not fill the memory. */
-    private fun load(c: Context, u: Uri): ByteArray? = c.contentResolver.openInputStream(u)?.use { s ->
-        val b = ByteArray(MAX_FILE); var n = 0
-        while (n < b.size) { val r = s.read(b, n, b.size - n); if (r < 0) return b.copyOf(n); n += r }
-        null
-    }
 }
 
 private fun payments(n: Int) = if (n == 1) "1 payment" else "$n payments"
@@ -72,7 +65,7 @@ fun late(today: LocalDate) = IMPORTS.keys.mapNotNull { a -> reached(a)?.let { a 
 @Composable fun ImportFirst(today: LocalDate, choose: () -> Unit, guide: (String) -> Unit, later: () -> Unit) = Screen("Set up Dhukuti") {
     Text("Dhukuti reads the statements you download from your payment apps.", style = Name.copy(color = Ink2))
     ListCard {
-        listOf(Triple(R.drawable.upload_file, "You choose the files", "Dhukuti can't open or see your bank apps"), Triple(R.drawable.lock, "Stays on this phone", "Dhukuti has no internet access"))
+        listOf(Triple(R.drawable.upload_file, "You choose the files", "Dhukuti can't open or see your bank apps"), Triple(R.drawable.lock, "Stays on this $PHONE", "Dhukuti has no internet access"))
             .forEach { (i, n, s) -> Item({ Disc(Info.first) { Ic(i, Info.second, 20.dp) } }, n, s) }
     }
     Split("How to get a statement", "")
@@ -86,8 +79,8 @@ fun late(today: LocalDate) = IMPORTS.keys.mapNotNull { a -> reached(a)?.let { a 
     Btn("Choose files", onClick = choose)
 }
 
-@Composable fun GuideSheet(first: String, close: () -> Unit) = Bottom(close) {
-    val c = LocalContext.current; var acct by remember { mutableStateOf(first) }
+@Composable fun GuideSheet(first: String, close: () -> Unit, open: (String) -> Unit) = Bottom(close) {
+    var acct by remember { mutableStateOf(first) }
     Text("Get your $acct statement", style = Head)
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { IMPORTS.keys.forEach { Chip(it, it == acct) { acct = it } } }
     Column {
@@ -95,15 +88,15 @@ fun late(today: LocalDate) = IMPORTS.keys.mapNotNull { a -> reached(a)?.let { a 
             Item({ Disc(Plain.first) { Text("${i + 1}", style = Title) } }, s, null, 0.dp, 56.dp)
         }
     }
-    Column {
-        Btn("Open $acct") {
-            openApp(c, acct)
-        }
-        Btn("Close", false, onClick = close)
-    }
+    // An iPhone app can't open another one by name, so there it goes on to choosing the file.
+    Buttons { Finish(if (IPHONE) "Choose files" else "Open $acct") { open(acct) }; if (LocalLeave.current == null) Btn("Close", false, onClick = close) }
 }
 
-@Composable fun ImportCheck(back: () -> Unit, choose: () -> Unit, open: (Int) -> Unit, done: () -> Unit) = Screen("Check your files", back = back) {
+/** A step of importing: a page, or a panel on iPhones. */
+@Composable private fun Step(title: String, back: () -> Unit, content: @Composable ColumnScope.() -> Unit) =
+    if (IPHONE) Bottom(back) { Text(title, Modifier.fillMaxWidth(), style = Title, textAlign = TextAlign.Center); content() } else Screen(title, back = back, content = content)
+
+@Composable fun ImportCheck(back: () -> Unit, choose: () -> Unit, open: (Int) -> Unit, done: () -> Unit) = Step("Check your files", back) {
     val all = Import.files; val good = Import.good; val n = good.sumOf { it.fresh }; val gap = good.any { it.gap != null }
     val days = good.flatMap { f -> f.rows.map { it.first.date } }
     Count("New payments", n, "From " + (if (good.size == all.size) "" else "${good.size} of ") + (if (all.size == 1) "1 file" else "${all.size} files") + if (days.isEmpty()) "" else ", " + span(days.min(), days.max()))
@@ -121,10 +114,10 @@ fun late(today: LocalDate) = IMPORTS.keys.mapNotNull { a -> reached(a)?.let { a 
         good.size < all.size -> "Files with a warning are left out."
         else -> "Nothing is saved until you import. Your files aren't changed."
     }, Modifier.padding(horizontal = 4.dp), style = if (gap) Lab else Sub)
-    Column {
-        if (good.isEmpty()) Btn("Choose other files", onClick = choose)
-        else if (gap) { Btn("Choose another file", onClick = choose); Btn("Import ${payments(n)} anyway", false, onClick = done) }
-        else { Btn(if (n == 0) "Done" else "Import ${payments(n)}", onClick = done); Btn("Choose other files", false, onClick = choose) }
+    Buttons {
+        if (good.isEmpty()) Finish("Choose other files", onClick = choose)
+        else if (gap) { Finish("Choose another file", onClick = choose); Btn("Import ${payments(n)} anyway", false, onClick = done) }
+        else { Finish(if (n == 0) "Done" else "Import ${payments(n)}", onClick = done); if (!IPHONE) Btn("Choose other files", false, onClick = choose) }
     }
 }
 
@@ -143,9 +136,11 @@ fun late(today: LocalDate) = IMPORTS.keys.mapNotNull { a -> reached(a)?.let { a 
     }
 }
 
-@Composable fun ImportDone(home: () -> Unit, sort: (List<Long>) -> Unit) = Screen("Import finished", back = home) {
+@Composable fun ImportDone(home: () -> Unit, sort: (List<Long>) -> Unit) = Step("Import finished", home) {
     val left = Store.ledger.unsorted().map { it.id }.filter { it in Import.added }; val n = Import.added.size
     Count("New payments", n, if (left.isEmpty()) "All sorted" else "${n - left.size} sorted, ${left.size} left to sort")
     ListCard { Import.good.forEach { f -> Item({ Mark(true) }, f.stmt!!.acct, if (f.fresh == 0) "Nothing new" else "${f.fresh} new payment" + if (f.fresh == 1) "" else "s") } }
-    Column { if (left.isEmpty()) Btn("Done", onClick = home) else { Btn("Sort ${payments(left.size)}") { sort(left) }; Btn("Later", false, onClick = home) } }
+    Buttons { if (left.isEmpty()) Btn("Done", onClick = home) else if (IPHONE) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Btn("Later", modifier = Modifier.weight(1f), quiet = true, onClick = home); Btn("Sort ${payments(left.size)}", modifier = Modifier.weight(1f)) { sort(left) }
+    } else { Btn("Sort ${payments(left.size)}") { sort(left) }; Btn("Later", false, onClick = home) } }
 }

@@ -1,10 +1,13 @@
 package np.dhukuti
 
 import java.util.Locale
+import kotlinx.datetime.isoDayNumber
 import kotlin.math.abs
 import kotlin.math.floor
 
 // What Kotlin offers on Android only, under the same names, so the shared files need no changes.
+
+internal val kotlinx.datetime.DayOfWeek.value get() = isoDayNumber
 
 internal enum class Charsets { ISO_8859_1, UTF_16LE }
 internal fun String(b: ByteArray, c: Charsets) = String(b, 0, b.size, c)

@@ -29,14 +29,7 @@ val SOON = listOf(
 /** True when every word typed is somewhere in the name. "Bank" matches the short names too. */
 fun finds(name: String, typed: String) = typed.trim().split(" ").all { "$name Bank".contains(it, true) }
 
-/** The accounts someone already uses, for phones that had Dhukuti before accounts were linked by choice. */
-fun inUse(rows: Collection<Txn>, kv: Map<String, String>) = APPS.values.filter { a ->
-    rows.any { it.acct == a } || listOf("read", "sync", "bal", "upto").any { "$it.$a" in kv } || a in kv["vault.has"].orEmpty().split(",")
-}
-
 @Composable fun Letter(name: String) = Disc(Line) { Text(name.take(1), style = Title) }
-
-@Composable fun LinkRow(name: String = "Link an account", go: () -> Unit) = Item({ Disc(Info.first) { Ic(R.drawable.add, Info.second) } }, name, null, onClick = go) { Ic(R.drawable.chevron_right) }
 
 @Composable fun LinkPage(back: () -> Unit, open: (String) -> Unit) = Screen("Link an account", back = back) {
     val c = LocalContext.current; var q by remember { mutableStateOf("") }

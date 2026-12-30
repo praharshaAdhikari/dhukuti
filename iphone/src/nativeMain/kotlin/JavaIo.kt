@@ -1,5 +1,7 @@
 package java.io
 
+interface Serializable
+
 class ByteArrayOutputStream {
     private val parts = mutableListOf<ByteArray>()
     fun write(b: ByteArray, from: Int, n: Int) { parts += b.copyOfRange(from, from + n) }
