@@ -4,13 +4,17 @@ A native Android app that tracks spending, income and loans between friends. It 
 
 The banks don't notify you of every payment, and exporting a statement from each app by hand every few days is a chore. Dhukuti reads the statement pages on the phone's own screen instead. If you'd rather not allow that, it can read [statement files](#import-or-screen-reading) you choose instead. It has no internet permission, so nothing it reads can leave the phone.
 
-| Home | Activity | Trends |
+| Home | Trends | Friends |
 |---|---|---|
-| ![Home](docs/home.png) | ![Activity](docs/activity.png) | ![Trends](docs/trends.png) |
+| ![Home](docs/home.png) | ![Trends](docs/trends.png) | ![Friends](docs/friends.png) |
 
-| Friends | Update accounts | Saved passwords |
+| Activity | Update accounts | Link an account |
 |---|---|---|
-| ![Friends](docs/friends.png) | ![Update accounts](docs/sync.png) | ![Saved passwords](docs/danger.png) |
+| ![Activity](docs/activity.png) | ![Update accounts](docs/sync.png) | ![Link an account](docs/link.png) |
+
+| Split a payment | One account | Saved passwords |
+|---|---|---|
+| ![Split a payment](docs/split.png) | ![One account](docs/account.png) | ![Saved passwords](docs/danger.png) |
 
 All names and amounts in the screenshots are made up.
 
@@ -27,22 +31,24 @@ All names and amounts in the screenshots are made up.
 - Categories: Tea, Snacks, Meat, Meals, Groceries, Petrol, Servicing, Incense, Income and Other.
 - Sorts clear cases by name, such as fuel or a coffee shop. You sort the rest.
 - Can remember a category for a shop.
-- Cash payments can be added by hand.
+- **+ Payment**, on every tab, adds money you spent, received or lent by hand.
 
 **Friends**
 - Tracks money lent, borrowed, got back and paid back, with a note on what each loan was for.
-- Splits one payment between friends. Only your share counts as your spending.
+- Splits one payment between friends, equally or with set amounts, including payments added by hand. Only your share counts as your spending.
 - Paying a friend back for something they bought you, such as snacks, counts as spending on snacks.
 - Shows the full history with each friend. Loans added by hand can be edited.
 - A repayment can clear a debt but never turn it round.
 
 **Overview**
 - Spending for the last 7 days, the daily average, and where the money went.
-- Money in and out by week, and each category compared with last week.
+- Money in and out over the last 4 weeks, what you kept, and each category compared with last week.
 - The balance of each account and the total. An amount that must stay in an account can be left out of what you have to spend.
 
 **Updating**
-- You link the accounts you use, and update all of them or just one.
+- You link the accounts you use, and Dhukuti opens and reads only those. Unlinking one keeps its payments.
+- Updates all your accounts, or just one when only that one has changed.
+- Lists the banks it can't read yet as **Coming soon**, with a search.
 - Opens each app in turn, goes to the statement, and reads back to where the last update stopped.
 - Two ways to sign in: your fingerprint, or saved passwords.
 
@@ -140,7 +146,7 @@ It reads eSewa's Excel statement and the PDF statements of Siddhartha, Nabil, Gl
 
 This mode is off by default and shows a warning first. **It puts your money at risk:** someone who gets past the phone's lock and Dhukuti's could sign in to your banks. Saving a password may also break your bank's terms.
 
-- Passwords are encrypted with a key held in the Android Keystore. Opening them takes a fingerprint every time.
+- Passwords are encrypted with a key held in the Android Keystore. Saving or opening them takes a fingerprint every time.
 - Adding a new fingerprint to the phone destroys the key, and the saved passwords with it.
 - A password is typed only on a recognised sign-in page, and sent once. If the sign-in isn't confirmed, Dhukuti won't send it again until you enter it again.
 - eSewa is never included, because its sign-in PIN also approves payments.
@@ -181,7 +187,7 @@ The release build is the real app. It is signed with the computer's debug key, w
 
 Dhukuti starts by asking you to [choose](#import-or-screen-reading). For screen reading:
 
-1. Choose **Read my screen**. Tapping the logo on Home opens Settings again later.
+1. Choose **Read my screen**. The gear on Home opens Settings later.
 2. Turn on **Read bank screens** and **eSewa notifications**. For an app installed from a file, Android may first ask you to allow restricted settings in its app info.
 3. On a Xiaomi phone, turn on **Autostart** so the reader isn't stopped.
 4. Tap the update button on Home and link the accounts you use. Dhukuti reads no others.
