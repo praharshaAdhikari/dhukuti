@@ -22,6 +22,10 @@ class LedgerTest {
     private val gime = listOf("Back", "View Statement", "Statement Download", "Accounts", "This Month", "All", "MOS::ECOMTOPUP", "-500.25", "09:56 PM | 23 Dec 2026", "349.75",
         "WD:1700000000000:GLBBNPKA", "+850.00", "09:56 PM | 23 Dec 2026", "850.00", "Registration Charge", "-350.00", "12:05 PM | 17 Dec 2026", "0.00", "All Filters")
 
+    private val sanimaStatement = listOf("Back", "Full Statement", "7 Days", "15 Days", "1 Month", "Filter", "Opening Balance\nNPR 20,000.00\nClosing Balance\nNPR 21,250.00", "Fri, 25 Dec",
+        "for rent,ABCDNPKA;100000001/20000000000001\nNPR 5,010.00\nNPR 21,250.00", "ESEWA,100000002,MOBILE/20000000000002\nNPR 740.00\nNPR 26,260.00",
+        "Wed, 23 Dec", "ABCDNPKA-100000003:SAMPLE PERSON\nNPR 7,000.00\nNPR 27,000.00")
+
     private fun Ledger.read(acct: String, lines: List<String>) = add(parseScreen(acct, lines, today) { e -> rows.values.firstOrNull { it.balance == e.balance && it.paisa == e.paisa }?.date }!!)
 
     @Test fun samePaymentOnTwoScreensIsKeptOnceInEitherOrder() {
@@ -172,6 +176,30 @@ class LedgerTest {
         assertThrows("a bank's amount stays", IllegalArgumentException::class.java) { l.edit(2, 5, "Got back", "", "Gita") }
     }
 
+    /** Sanima's statement gives no time and no direction, and hides names among bank codes. */
+    @Test fun readsSanimasStatement() {
+        val rows = parseScreen(SANIMA, sanimaStatement, today) { null }!!.rows
+        assertEquals(listOf(BANK_TRANSFER, ESEWA_PAYMENT, "Sample Person"), rows.map { it.name })
+        assertEquals(listOf(25, 25, 23), rows.map { it.date.dayOfMonth }); assertTrue(rows.all { it.minute == -1 && it.dir == 0 })
+        val l = Ledger(); assertEquals(3, l.read(SANIMA, sanimaStatement)); assertEquals(0, l.read(SANIMA, sanimaStatement))
+        assertEquals("directions come from the balances", listOf(-501000L, -74000L, 700000L), l.rows.values.map { it.signed })
+        assertEquals(2125000L, l.balance(SANIMA)); assertEquals(0, l.gaps(SANIMA))
+        assertEquals("Interest", sanimaName("Interest/20000000000004"))
+        assertNull("home", parseScreen(SANIMA, listOf("Good Afternoon,\nSAMPLE PERSON", "Statement", "Accounts", "Send Money"), today) { null })
+        assertNull("a payment page", parseScreen(SANIMA, listOf("Send Money", "Amount", "Confirm"), today) { null })
+    }
+
+    @Test fun sanimaRowCutByTheEdgeIsReadLater() {
+        val l = Ledger(); val cut = sanimaStatement.dropLast(1) + "ABCDNPKA-100000003:SAMPLE PERSON\nNPR 7,000.00"
+        assertEquals(2, l.read(SANIMA, cut)); assertEquals(1, l.read(SANIMA, sanimaStatement)); assertEquals(3, l.rows.size)
+    }
+
+    @Test fun loadFromSanimaToESewaIsOneTransfer() {
+        val l = Ledger(); l.read(SANIMA, sanimaStatement)
+        l.read(ESEWA, listOf("Statement", "Search Statement", "FRI, DEC 25", "Money transferred from SANIMA BANK LTD.", "740.00", "04:47 PM", "BALANCE", "800.00"))
+        assertEquals(2, l.rows.values.count { it.cat == "Transfer" }); assertEquals(3, l.visible().size)
+    }
+
     private fun tap(acct: String, days: Int, used: Map<String, Int>, vararg p: Part) = nextTap(acct, p.toList(), days, used)?.let { (x, _) -> x.text.ifEmpty { "#" + x.id } }
     private fun b(text: String, id: String = "") = Part(text, id, true)
 
@@ -181,6 +209,8 @@ class LedgerTest {
         assertEquals("#statementIcon", tap(ESEWA, 7, none, b("", "homeIcon"), b("", "statementIcon"), b("Statement"), b("", "supportIcon")))
         assertEquals("the fingerprint button, not the password one", "Login with fingerprint", tap(ESEWA, 7, none, b("Login with eSewa ID", "buttonLoginWithMobile"), b("Login with fingerprint", "frameBiometric"), b("Forgot MPIN?", "buttonForgotMpin")))
         assertEquals("Statement", tap(SID, 7, none, b("Donate PM Relief Fund"), b("Statement"), b("My Accounts"), b("Send Money\nTab 4 of 5")))
+        assertEquals("Statement", tap(SANIMA, 7, none, b("Fixed Deposit"), b("Statement"), b("Accounts"), b("Send Money\nTab 4 of 5")))
+        assertNull("a payment page is left alone", tap(SANIMA, 7, none, b("Send Money"), b("Confirm"), b("Pay"), b("Next")))
         assertEquals("My Accounts", tap(NABIL, 7, none, b("My Accounts"), b("Load Wallet"), b("Send Money")))
         assertEquals("Statement", tap(NABIL, 7, none, Part("My Accounts", "", false), b("Statement"), b("Share Info")))
         val home = arrayOf(b("Fund Transfer", "btn_transfer_fund"), b("View All", "img_more_services"), b("View All", "view_all_transaction"), b("View Statement", "view_statement"))
@@ -196,7 +226,7 @@ class LedgerTest {
         val sid = listOf(b("Password"), b("Remember Me"), b("Login with Fingerprint"), b("Login"), b("Forgot Password?"))
         assertTrue(isSignIn(SID, sid)); assertEquals("not the fingerprint one", "Login", signInButton(sid)!!.text)
         assertTrue(isSignIn(NABIL, listOf(b("Password"), b("Forgot Password/Pin?")))); assertTrue(isSignIn(GIME, listOf(b("Login", "btn_login"), b("Forgot Password", "tv_forgot_password"))))
-        assertFalse("its PIN also pays", isSignIn(ESEWA, listOf(b("LOGIN", "buttonLogin"), b("Forgot MPIN?", "buttonForgotMpin")))); assertFalse(ESEWA in CAN_SIGN_IN)
+        assertFalse("its PIN also pays", isSignIn(ESEWA, listOf(b("LOGIN", "buttonLogin"), b("Forgot MPIN?", "buttonForgotMpin")))); assertFalse(ESEWA in CAN_SIGN_IN); assertFalse(SANIMA in CAN_SIGN_IN)
         for (a in CAN_SIGN_IN) assertFalse("a payment page", isSignIn(a, listOf(b("Transaction PIN"), b("Confirm"), b("Login"))))
     }
 
@@ -210,6 +240,7 @@ class LedgerTest {
     @Test fun updatePicksARangeThatReachesBackFarEnough() {
         val page = arrayOf(b("Back"), Part("Full Statement", "", false), b("7 Days"), b("15 Days"), b("1 Month"), b("Filter"))
         assertEquals("7 Days", tap(SID, 7, emptyMap(), *page)); assertEquals("15 Days", tap(NABIL, 8, emptyMap(), *page)); assertEquals("1 Month", tap(SID, 90, emptyMap(), *page))
+        assertEquals("7 Days", tap(SANIMA, 7, emptyMap(), *page)); assertEquals("1 Month", tap(SANIMA, 20, emptyMap(), *page)); assertNull("once", tap(SANIMA, 7, mapOf(RANGE_TAP to 1), *page))
         assertNull("once", tap(SID, 7, mapOf(RANGE_TAP to 1), *page)); assertNull("nothing on eSewa's statement", tap(ESEWA, 7, emptyMap(), b("Search Statement"), b("Download"), b("REDO", "redoPayment")))
     }
 
@@ -230,6 +261,14 @@ class LedgerTest {
     @Test fun amounts() {
         assertEquals("1,23,456.78", full(12345678)); assertEquals("1,23,457", whole(12345678)); assertEquals("350", whole(35000)); assertEquals("0.05", full(-5))
         assertEquals("5.2K", short(520000)); assertEquals("15K", short(1500000)); assertEquals("1.2L", short(12345678)); assertEquals("540", short(54000))
+    }
+
+    @Test fun sanimaAdvertIsSkippedOnlyWhenItIsAllThereIs() {
+        val skip = b("Skip"); val blank = b("")
+        assertEquals(SKIP, nextTap(SANIMA, listOf(blank, blank, skip), 1, emptyMap())?.second)
+        assertNull("something else is named", nextTap(SANIMA, listOf(skip, Part("Amount", "", false)), 1, emptyMap()))
+        assertNull(nextTap(SANIMA, listOf(skip, b("Confirm")), 1, emptyMap())); assertNull(nextTap(SID, listOf(blank, skip), 1, emptyMap()))
+        assertNull("not a third time", nextTap(SANIMA, listOf(skip), 1, mapOf(SKIP to 2)))
     }
 
     @Test fun nabilNoticeIsSkippedOnlyWhenItIsTheNotice() {

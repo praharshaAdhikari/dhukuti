@@ -14,7 +14,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** Reads the history pages of the four apps, and Global IME's balance, while they are open. It only taps during an update you started, see [Sync]. */
+/** Reads the history pages of the five apps, and Global IME's balance, while they are open. It only taps during an update you started, see [Sync]. */
 class ScreenReader : AccessibilityService() {
     companion object { var live: ScreenReader? = null; private set }
     override fun onServiceConnected() { live = this }

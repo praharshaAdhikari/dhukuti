@@ -40,11 +40,14 @@ private val STEPS = mapOf(
     SID to listOf("Statement"),
     NABIL to listOf("Statement", "My Accounts"),
     GIME to listOf("#btn_finger_print", "Show amount", "#view_statement"),
+    SANIMA to listOf("Statement"),
 )
-private val HISTORY = mapOf(ESEWA to "Search Statement", SID to "Full Statement", NABIL to "Full Statement", GIME to "#action_statement_download")
+private val HISTORY = mapOf(ESEWA to "Search Statement", SID to "Full Statement", NABIL to "Full Statement", GIME to "#action_statement_download", SANIMA to "Full Statement")
+private val RANGED = setOf(SID, NABIL, SANIMA)
 private val RANGE = Regex("""(\d+) (Days?|Months?)""")
 const val RANGE_TAP = "range"
-/** Nabil sometimes opens with a full-page notice. Its Skip is pressed only while the notice's other button is there too. */
+/** Nabil sometimes opens with a full-page notice. Its Skip is pressed only while the notice's other button is there too.
+ * Sanima opens with an advert. Its Skip is pressed only while nothing else on the page has a name. */
 const val SKIP = "Skip"
 
 private fun Part.named(s: String) = if (s.startsWith("#")) id == s.drop(1) else text.trim() == s
@@ -63,11 +66,12 @@ fun isHistory(acct: String, parts: List<Part>) = HISTORY[acct]!!.let { h -> part
 /** What to tap next and the name to remember it by, or null to wait. Each thing is tapped twice at most. [days] is how far back the statement must reach. */
 fun nextTap(acct: String, parts: List<Part>, days: Int, used: Map<String, Int>): Pair<Part, String>? {
     if (isHistory(acct, parts)) {
-        if (acct != SID && acct != NABIL || RANGE_TAP in used) return null
+        if (acct !in RANGED || RANGE_TAP in used) return null
         val ranges = parts.filter { it.tap }.mapNotNull { p -> RANGE.matchEntire(p.text.trim())?.destructured?.let { (n, u) -> p to n.toInt() * if (u.startsWith("M")) 30 else 1 } }.sortedBy { it.second }
         return (ranges.firstOrNull { it.second >= days } ?: ranges.lastOrNull())?.let { it.first to RANGE_TAP }
     }
     if (acct == NABIL && parts.any { it.named("Don't show this again") }) return parts.firstOrNull { it.tap && it.named(SKIP) && (used[SKIP] ?: 0) < 2 }?.let { it to SKIP }
+    if (acct == SANIMA) parts.filter { it.text.isNotBlank() }.singleOrNull()?.takeIf { it.tap && it.named(SKIP) && (used[SKIP] ?: 0) < 2 }?.let { return it to SKIP }
     for (s in STEPS.getValue(acct)) {
         if ((used[s] ?: 0) >= 2) continue
         parts.firstOrNull { it.tap && it.named(s) }?.let { return it to s }

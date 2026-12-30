@@ -122,6 +122,22 @@ TXN Date Value Date Description Remarks Withdraw Deposit Balance
 KA
 00 - 850.00 850.00
 Records: 2 of 2 Page: 1 of 1"""
+    private val sanima = """Electronic Account Statement
+SAMPLE PERSONAccount Holder's
+000000000000000Account Number :
+2026-12-18From Date :
+2026-12-25To Date :
+Currency Code : NPR
+Account Interest Rate: 2.75%
+Accrued Interest : 1.00
+Opening Balance : 20,000.00
+Closing Balance : 21,250.00
+Transaction Date Description Withdraw Deposit BalanceS.N
+2026-12-18 Opening Balance - - 20,000.00
+2026-12-25 for rent,ABCDNPKA; 5,010.00 - 21,250.001
+2026-12-25 ESEWA,100000002, 740.00 - 26,260.002
+2026-12-23 ABCDNPKA-100000003: - 7,000.00 27,000.003
+2026-12-25 Closing Balance - - 21,250.00"""
     /** From top to bottom, a value stands after its label. */
     private fun read(b: ByteArray, pages: List<String>) = bankFile(b, pages, pages.map { it.replace(Regex("""(?m)^([\d-]{10})(From|To)( Date)? :"""), "$2$3 : $1") })
     private fun made(s: String) = "%PDF-1.5 /CreationDate(D:$s)".replace("\r", "").toByteArray()
@@ -165,6 +181,35 @@ Records: 2 of 2 Page: 1 of 1"""
         val (a, b) = l.rows.values.filter { it.name == ESEWA_PAYMENT }
         l.sort(a.id, "Tea", "", "", true)
         assertNull("one nameless payment says nothing about the next", l.rows.getValue(b.id).cat); assertNull(l.usual(b)); assertTrue(l.rules.isEmpty())
+    }
+
+    @Test fun readsSanimasPdf() {
+        val s = read(evening, listOf(sanima))!!
+        assertEquals(SANIMA, s.acct); assertEquals(LocalDate.of(2026, 12, 18), s.from); assertEquals(LocalDateTime.of(2026, 12, 25, 21, 18, 46), s.until)
+        assertEquals("oldest first", listOf(700000L, -74000L, -501000L), s.page.rows.map { it.paisa * it.dir })
+        assertEquals("the file leaves out who sent money", listOf(BANK_TRANSFER, ESEWA_PAYMENT, BANK_TRANSFER), s.page.rows.map { it.name })
+        assertTrue(s.page.rows.all { it.minute == -1 })
+        val l = Ledger(); assertEquals(3, l.add(s.page)); assertEquals(0, l.add(s.page))
+        val none = sanima.replace("Closing Balance : 21,250.00", "Closing Balance : 20,000.00").lines().filterNot { Regex(".*00[123]").matches(it) }.joinToString("\n")
+        assertEquals("a week without payments", 0, read(evening, listOf(none))!!.page.rows.size)
+        for (row in sanima.lines().filter { Regex(".*00[123]").matches(it) }) assertThrows(Unusable::class.java) { read(evening, listOf(sanima.replace(row, ""))) }
+        assertThrows(Unusable::class.java) { read(evening, listOf(sanima.replace("26,260.00", "26,261.00"))) }
+        assertNull("the heading is missing", read(evening, listOf(sanima.lines().drop(8).joinToString("\n"))))
+        assertNull("not in rupees", read(evening, listOf(sanima.replace("NPR", "USD"))))
+    }
+
+    @Test fun sanimaFileAndScreenAgree() {
+        val pdf = read(evening, listOf(sanima))!!.page
+        val screen = parseScreen(SANIMA, listOf("Full Statement", "Opening Balance\nNPR 20,000.00\nClosing Balance\nNPR 21,250.00", "Fri, 25 Dec",
+            "for rent,ABCDNPKA;100000001/20000000000001\nNPR 5,010.00\nNPR 21,250.00", "ESEWA,100000002,MOBILE/20000000000002\nNPR 740.00\nNPR 26,260.00",
+            "Wed, 23 Dec", "ABCDNPKA-100000003:SAMPLE PERSON\nNPR 7,000.00\nNPR 27,000.00"), LocalDate.of(2026, 12, 26)) { null }!!
+        for (screenFirst in listOf(true, false)) {
+            val l = Ledger(); fun it() = l.rows.values.single { t -> t.paisa == 74000L }
+            l.add(if (screenFirst) screen else pdf); l.sort(it().id, "Tea", "with Maya", "", false); assertEquals(0, l.add(if (screenFirst) pdf else screen))
+            assertEquals(3, l.rows.size); assertEquals("Tea", it().cat); assertEquals("with Maya", it().note)
+            assertEquals(2125000L, l.balance(SANIMA)); assertEquals(0, l.gaps(SANIMA))
+            assertEquals("the screen knows the sender", "Sample Person", l.rows.values.single { it.dir == 1 }.name)
+        }
     }
 
     @Test fun transfersBetweenFilesAreLinked() {

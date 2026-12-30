@@ -4,10 +4,11 @@ import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 
-const val ESEWA = "eSewa"; const val SID = "Siddhartha"; const val NABIL = "Nabil"; const val GIME = "Global IME"; const val CASH = "Cash"
+const val ESEWA = "eSewa"; const val SID = "Siddhartha"; const val NABIL = "Nabil"; const val GIME = "Global IME"; const val SANIMA = "Sanima"; const val CASH = "Cash"
 val APPS = mapOf(
     "com.f1soft.esewa" to ESEWA, "com.f1soft.banksmart.siddhartha" to SID,
     "com.f1soft.nabilmbank" to NABIL, "com.swifttechnology.globalsmart" to GIME,
+    "com.f1soft.sanimamobilebanking" to SANIMA,
 )
 
 /** One payment as a screen or notification shows it. [dir]: -1 out, 1 in, 0 when the screen does not say. */
@@ -62,7 +63,7 @@ fun parseScreen(acct: String, lines: List<String>, today: LocalDate, known: (Ent
     val has = { s: String -> lines.any { it.trim() == s } }
     return when {
         (acct == SID || acct == NABIL) && has("Payment History") -> Page(lines.mapNotNull { history(acct, it) })
-        (acct == SID || acct == NABIL) && has("Full Statement") -> statement(acct, lines, today, known)
+        (acct == SID || acct == NABIL || acct == SANIMA) && has("Full Statement") -> statement(acct, lines, today, known)
         acct == ESEWA && has("Statement") -> esewa(lines, today, known)
         acct == GIME && has("View Statement") && !has("Available Balance") -> gime(lines)   // its home page has a View Statement button
         else -> null
@@ -104,7 +105,7 @@ private fun statement(acct: String, lines: List<String>, today: LocalDate, known
         val m = l.getOrNull(1)?.let { Regex("""(?:(Dr|Cr)\. )?NPR ([\d,.]+)""").matchEntire(it) } ?: continue
         val bal = l.getOrNull(2)?.removePrefix("NPR ")?.let(::paisa) ?: continue
         val dir = when (m.groupValues[1]) { "Dr" -> -1; "Cr" -> 1; else -> 0 }
-        out.add(Entry(acct, LocalDate.MIN, -1, party(l[0]), l[0], paisa(m.groupValues[2]) ?: continue, dir, bal))
+        out.add(Entry(acct, LocalDate.MIN, -1, if (acct == SANIMA) sanimaName(l[0]) else party(l[0]), l[0], paisa(m.groupValues[2]) ?: continue, dir, bal))
     }
     out.flush()
     return Page(out.rows, extra, out.undated)
@@ -129,6 +130,14 @@ private fun esewa(lines: List<String>, today: LocalDate, known: (Entry) -> Local
 }
 
 internal fun gimeName(raw: String) = if ("ECOMTOPUP" in raw) "Ecom Top Up" else tidy(raw.split(":").filter { p -> p.any(Char::isLetter) }.joinToString(" ")).ifBlank { raw }
+
+private val SANIMA_IN = Regex("""[A-Z]{4,6}NPKA-\d+:(.*)"""); private val SANIMA_OUT = Regex(""".*,\s*[A-Z]{4,6}NPKA;.*""")
+/** Sanima names who sent money, but for money sent it gives only the bank's code after your own remark. Its PDF cuts the sender off too. */
+internal fun sanimaName(raw: String) = when {
+    raw.startsWith("ESEWA,") -> ESEWA_PAYMENT
+    SANIMA_OUT.matches(raw) -> BANK_TRANSFER
+    else -> SANIMA_IN.matchEntire(raw)?.let { tidy(it.groupValues[1]).ifBlank { BANK_TRANSFER } } ?: party(raw.replace(Regex("""/\d{6,}$"""), ""))
+}
 
 /** Global IME's View Statement: name, amount, day and time, balance. A row cut by the screen edge is left for the next read. */
 private fun gime(lines: List<String>): Page {
