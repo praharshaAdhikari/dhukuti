@@ -13,13 +13,17 @@ xcrun simctl install $phone "$app"
 # A statement in the phone's own files, to choose when importing.
 files=$(grep -l group.com.apple.FileProvider.LocalStorage ~/Library/Developer/CoreSimulator/Devices/$phone/data/Containers/Shared/AppGroup/*/.com.apple.mobile_container_manager.metadata.plist | head -1 || true)
 if [ -n "$files" ]; then mkdir -p "$(dirname "$files")/File Provider Storage"; cp ../app/src/test/resources/siddhartha.pdf "$(dirname "$files")/File Provider Storage/"; else echo "No folder for the phone's files"; fi
-# The window is only for swiping from the edge, which takes a mouse. Without the phone drawn around it.
-swiftc -o build/edge flows/edge.swift
-defaults write com.apple.iphonesimulator ShowChrome -bool false; open -a Simulator --args -CurrentDeviceUDID $phone; sleep 8
+# An iPhone knows a swipe back by a mark on the touch that says it came from the edge, not by where it starts. Maestro can't send one, AXe can.
+if [[ " ${*:-2-friend} " = *" 2-friend "* ]]; then
+    mkdir -p build/axe; curl -fsSL -o build/axe.tgz https://github.com/cameroncooke/AXe/releases/download/v2.4.1/AXe-macOS-v2.4.1-universal.tar.gz
+    echo "8863d3a5dea5d03347dcea593591556b71dec601b307135e659ac1848eb951bb  build/axe.tgz" | shasum -a 256 -c; tar xzf build/axe.tgz -C build/axe
+fi
+edge() { build/axe/axe gesture swipe-from-left-edge --edge-inset 2 --delta 4 --udid $phone "$@"; }
 back() {
     until [ -n "$(find "$out/2-friend" -name 2-friend.png 2>/dev/null)" ]; do sleep 1; done; sleep 2
-    open -a Simulator; sleep 1; build/edge 5 0.25 2.5; sleep 2; xcrun simctl io $phone screenshot "$out/2-after-short-drag.png"; screencapture -x "$out/2-desktop.png"
-    for x in 5 4 7 3; do grep -aq "BACK done" "$out/2-friend.log" || { build/edge $x 0.9 0.9; sleep 4; }; done
+    # A swipe stops 20 short of the width it's told, so this one goes a quarter of the way.
+    edge --screen-width 120 --screen-height 852 --duration 2.5; sleep 2; xcrun simctl io $phone screenshot "$out/2-after-short-drag.png"
+    edge --duration 0.9
 }
 set +e
 for n in ${*:-$(cd flows; ls *.yaml | sed s/.yaml//)}; do
