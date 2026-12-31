@@ -12,9 +12,11 @@ appId: np.dhukuti
 - assertVisible: Get your first statement
 - takeScreenshot: 6-guide
 - tapOn: Choose files
-- waitForAnimationToEnd
+# The phone's own file picker, which a slow Mac takes a while to open.
+- extendedWaitUntil: { visible: Browse, timeout: 90000 }
 - takeScreenshot: 6-picker
-- tapOn: { text: "Browse", optional: true }
+- tapOn: Browse
+- waitForAnimationToEnd
 - tapOn: { text: "On My iPhone", optional: true }
 - waitForAnimationToEnd
 - takeScreenshot: 6-files

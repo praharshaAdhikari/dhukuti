@@ -13,5 +13,5 @@ appId: np.dhukuti
 - takeScreenshot: 3-picked
 - tapOn: Save
 - waitForAnimationToEnd
-- assertVisible: "Momo House.*"
+- scrollUntilVisible: { element: "Momo House.*", direction: DOWN }
 - takeScreenshot: 3-saved

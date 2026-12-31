@@ -28,7 +28,10 @@ back() {
 set +e
 for n in ${*:-$(cd flows; ls *.yaml | sed s/.yaml//)}; do
     f=flows/$n.yaml; real=; [ $n = 6-import ] && real=-real
-    xcrun simctl terminate $phone $id 2>/dev/null; xcrun simctl launch --console-pty $phone $id $real > "$out/$n.log" 2>&1 & sleep 6
+    xcrun simctl terminate $phone $id 2>/dev/null
+    # Someone new: nothing left over from the sample payments in the flows before.
+    [ $real ] && { xcrun simctl uninstall $phone $id; xcrun simctl install $phone "$app"; }
+    xcrun simctl launch --console-pty $phone $id $real > "$out/$n.log" 2>&1 & sleep 6
     xcrun simctl io $phone recordVideo --codec h264 --force "$out/$n.mp4" 2>/dev/null & film=$!; sleep 1
     play() { maestro --udid=$phone test --test-output-dir "$out/$n" "$1" || { bad=1; xcrun simctl io $phone screenshot "$out/$n-failed.png"; maestro --udid=$phone hierarchy > "$out/$n-failed.json" 2>/dev/null; }; }
     play $f
