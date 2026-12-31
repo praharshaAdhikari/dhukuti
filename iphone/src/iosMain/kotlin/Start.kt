@@ -75,7 +75,6 @@ private class Root : UIViewController(null, null), UIScrollViewDelegateProtocol 
         clock.delegate = this; clock.accessibilityElementsHidden = true; clock.showsVerticalScrollIndicator = false; clock.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentBehavior.UIScrollViewContentInsetAdjustmentNever
         view.addSubview(clock); view.addSubview(app.view)
         app.didMoveToParentViewController(this)
-        MainScope().launch { var was = ""; while (true) { kotlinx.coroutines.delay(1000); val now = generateSequence<UIView>(view) { it.superview }.joinToString(" < ") { v -> NSStringFromClass(v.`class`()!!) + v.gestureRecognizers.orEmpty().map { val g = it as UIGestureRecognizer; NSStringFromClass(g.`class`()!!).takeLast(30) + " " + g.enabled } }; if (now != was) platform.Foundation.NSLog("BACK edges " + now.replace("%", "")); was = now } }
         MainScope().launch { snapshotFlow { darkText() }.collect { setNeedsStatusBarAppearanceUpdate() } }
     }
     override fun viewDidLayoutSubviews() {

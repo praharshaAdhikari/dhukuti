@@ -18,22 +18,23 @@ if [[ " ${*:-2-friend} " = *" 2-friend "* ]]; then
     mkdir -p build/axe; curl -fsSL -o build/axe.tgz https://github.com/cameroncooke/AXe/releases/download/v2.4.1/AXe-macOS-v2.4.1-universal.tar.gz
     echo "8863d3a5dea5d03347dcea593591556b71dec601b307135e659ac1848eb951bb  build/axe.tgz" | shasum -a 256 -c; tar xzf build/axe.tgz -C build/axe
 fi
-# AXe sends nothing when it refuses, so trying again can't swipe twice; it stops at the first that was sent.
-edge() { for i in 1 2 3 4 5; do build/axe/axe gesture swipe-from-left-edge --edge-inset 2 --delta 4 --verbose --udid $phone "$@" 2>&1 | tee "$out/axe.txt"; grep -q "No input was sent" "$out/axe.txt" || return 0; sleep 2; done; }
+# AXe only swipes if it saw the screen within the last second, which a busy Mac can miss. It sends nothing when it refuses, so trying again can't swipe twice.
+edge() { for i in 1 2 3 4 5 6 7 8; do build/axe/axe gesture swipe-from-left-edge --edge-inset 2 --delta 4 --udid $phone "$@" 2>&1 | tee "$out/axe.txt"; grep -q "No input was sent" "$out/axe.txt" || return 0; sleep 2; done; echo "The swipe was never sent"; bad=1; }
 back() {
-    until [ -n "$(find "$out/2-friend" -name 2-friend.png 2>/dev/null)" ]; do sleep 1; done; sleep 2
     # A swipe stops 20 short of the width it's told, so this one goes a quarter of the way.
     edge --screen-width 120 --screen-height 852 --duration 2.5; sleep 2; xcrun simctl io $phone screenshot "$out/2-after-short-drag.png"
-    edge --duration 0.9
+    edge --duration 0.9; sleep 2
 }
 set +e
 for n in ${*:-$(cd flows; ls *.yaml | sed s/.yaml//)}; do
     f=flows/$n.yaml; real=; [ $n = 6-import ] && real=-real
     xcrun simctl terminate $phone $id 2>/dev/null; xcrun simctl launch --console-pty $phone $id $real > "$out/$n.log" 2>&1 & sleep 6
     xcrun simctl io $phone recordVideo --codec h264 --force "$out/$n.mp4" 2>/dev/null & film=$!; sleep 1
-    [ $n = 2-friend ] && { back & }
-    maestro --udid=$phone test --test-output-dir "$out/$n" "$f" || { bad=1; xcrun simctl io $phone screenshot "$out/$n-failed.png"; maestro --udid=$phone hierarchy > "$out/$n-failed.json" 2>/dev/null; }
-    sleep 1; find "$out/$n" -name device-simulator.log -delete; grep -aE "BACK |ASK " "$out/$n.log" | cut -c1-200 | uniq | head -60; kill -INT $film; wait $film
+    play() { maestro --udid=$phone test --test-output-dir "$out/$n" "$1" || { bad=1; xcrun simctl io $phone screenshot "$out/$n-failed.png"; maestro --udid=$phone hierarchy > "$out/$n-failed.json" 2>/dev/null; }; }
+    play $f
+    # Maestro mustn't be running during the swipes: it reads the screen all the time, which slows AXe down.
+    [ -f flows/then/$n.yaml ] && { back; play flows/then/$n.yaml; }
+    sleep 1; find "$out/$n" -name device-simulator.log -delete; kill -INT $film; wait $film
 done
 cp ~/Library/Logs/DiagnosticReports/Dhukuti* "$out" 2>/dev/null
 exit $bad

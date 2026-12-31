@@ -60,7 +60,7 @@ private val LocalPinned = compositionLocalOf<Pinned?> { null }
     val state = rememberModalBottomSheetState(true); val scope = rememberCoroutineScope()
     if (gone == null) DisposableEffect(Unit) { panels++; onDispose { panels-- } }
     // Pulled down with something typed: the panel comes back up, then asks.
-    ModalBottomSheet({ if (lose == null || gone != null) close() else { focus.clearFocus(); platform.Foundation.NSLog("ASK pulled down"); scope.launch { try { state.show() } finally { platform.Foundation.NSLog("ASK now"); sure = true } } } }, Modifier.statusBarsPadding().graphicsLayer { alpha = if (gone != null && !state.isVisible) 0f else 1f }, sheetState = state, containerColor = Card, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), scrimColor = Color(0x99000000),
+    ModalBottomSheet({ if (lose == null || gone != null) close() else { focus.clearFocus(); scope.launch { try { state.show() } finally { sure = true } } } }, Modifier.statusBarsPadding().graphicsLayer { alpha = if (gone != null && !state.isVisible) 0f else 1f }, sheetState = state, containerColor = Card, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), scrimColor = Color(0x99000000),
         contentWindowInsets = { WindowInsets(0) }, dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 20.dp).size(32.dp, 4.dp).background(Outline, CircleShape)) }) {
         if (gone != null) LaunchedEffect(Unit) { try { state.hide() } finally { gone?.invoke() } }
         // The panel has its own focus: the one outside can't put its keyboard away.
@@ -77,7 +77,7 @@ private val LocalPinned = compositionLocalOf<Pinned?> { null }
             }
         }
     }
-    if (sure) lose?.let { (ask, what) -> Discard(ask, what, { platform.Foundation.NSLog("ASK kept"); sure = false }) { sure = false; close() } }
+    if (sure) lose?.let { (ask, what) -> Discard(ask, what, { sure = false }) { sure = false; close() } }
 }
 
 /** Asked over the panel, so what was typed is still there behind it. */

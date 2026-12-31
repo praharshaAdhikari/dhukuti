@@ -1,0 +1,17 @@
+# After film.sh has swiped back from the edge.
+appId: np.dhukuti
+---
+- assertVisible: They owe you
+- assertNotVisible: Maya owes you
+- takeScreenshot: 2-back
+- tapOn: "Maya.*"
+- waitForAnimationToEnd
+# The tab keeps its place, and tapping it again goes to its first page.
+- tapOn: Home
+- waitForAnimationToEnd
+- tapOn: { text: "Friends", index: 0, below: "Latest payments" }
+- waitForAnimationToEnd
+- assertVisible: Maya owes you
+- tapOn: { point: "12%, 9%" }
+- waitForAnimationToEnd
+- assertNotVisible: Maya owes you
