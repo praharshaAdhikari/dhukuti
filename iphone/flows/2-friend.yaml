@@ -6,7 +6,7 @@ appId: np.dhukuti
 - assertVisible: Maya owes you
 # Once this picture is there, film.sh swipes back from the edge: part of the way, which stays, then all the way.
 - takeScreenshot: 2-friend
-- extendedWaitUntil: { notVisible: Maya owes you, timeout: 90000 }
+- extendedWaitUntil: { notVisible: Maya owes you, timeout: 240000 }
 - waitForAnimationToEnd
 - takeScreenshot: 2-back
 - tapOn: "Maya.*"

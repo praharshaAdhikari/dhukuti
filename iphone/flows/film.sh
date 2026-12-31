@@ -18,7 +18,8 @@ if [[ " ${*:-2-friend} " = *" 2-friend "* ]]; then
     mkdir -p build/axe; curl -fsSL -o build/axe.tgz https://github.com/cameroncooke/AXe/releases/download/v2.4.1/AXe-macOS-v2.4.1-universal.tar.gz
     echo "8863d3a5dea5d03347dcea593591556b71dec601b307135e659ac1848eb951bb  build/axe.tgz" | shasum -a 256 -c; tar xzf build/axe.tgz -C build/axe
 fi
-edge() { build/axe/axe gesture swipe-from-left-edge --edge-inset 2 --delta 4 --udid $phone "$@"; }
+# AXe sends nothing when it refuses, so trying again can't swipe twice; it stops at the first that was sent.
+edge() { for i in 1 2 3 4 5; do build/axe/axe gesture swipe-from-left-edge --edge-inset 2 --delta 4 --verbose --udid $phone "$@" 2>&1 | tee "$out/axe.txt"; grep -q "No input was sent" "$out/axe.txt" || return 0; sleep 2; done; }
 back() {
     until [ -n "$(find "$out/2-friend" -name 2-friend.png 2>/dev/null)" ]; do sleep 1; done; sleep 2
     # A swipe stops 20 short of the width it's told, so this one goes a quarter of the way.
