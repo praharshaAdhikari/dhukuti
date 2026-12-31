@@ -10,7 +10,7 @@ def cmp = '1.13.0'
 
 /** Android's icons as Kotlin, and the numbers Android gives icons and fonts. */
 def icons = tasks.register('icons') {
-    def drawables = fileTree("$app/main/res/drawable") { exclude 'launcher_fg.xml' }; def fonts = fileTree("$app/main/res/font")
+    def drawables = fileTree("$app/main/res/drawable") { exclude 'launcher_*.xml' }; def fonts = fileTree("$app/main/res/font")
     def out = layout.buildDirectory.dir('icons')
     inputs.files(drawables, fonts); outputs.dir(out)
     doLast {
