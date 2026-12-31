@@ -2,8 +2,13 @@ appId: np.dhukuti
 ---
 - assertVisible: See where your money goes
 - takeScreenshot: 6-first
-- tapOn: { text: "Get started", retryTapIfNoChange: true }
-- waitForAnimationToEnd
+# A slow Mac can lose the first tap, so tap again if nothing opened.
+- repeat:
+    times: 3
+    while: { visible: Get started }
+    commands:
+      - tapOn: Get started
+      - waitForAnimationToEnd
 - assertVisible: Which do you use?
 - tapOn: "Siddhartha.*"
 - takeScreenshot: 6-accounts

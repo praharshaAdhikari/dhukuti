@@ -2,6 +2,7 @@ name: iPhone
 # Only a Mac can run an iPhone simulator, so these tests run on GitHub's.
 on:
   push:
+    branches: ['**']   # not tags: a release is made from a commit already tested here
     paths: ['iphone/**', 'app/src/main/java/**', 'app/src/test/**', '.github/workflows/iphone.yml']
   workflow_dispatch:
 permissions:

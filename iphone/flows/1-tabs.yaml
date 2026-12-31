@@ -2,8 +2,13 @@ appId: np.dhukuti
 ---
 - assertVisible: Dhukuti
 - takeScreenshot: 1-home
-- tapOn: { text: Trends, retryTapIfNoChange: true }
-- waitForAnimationToEnd
+# A slow Mac can lose the first tap, so tap again if nothing opened.
+- repeat:
+    times: 3
+    while: { visible: Latest payments }
+    commands:
+      - tapOn: Trends
+      - waitForAnimationToEnd
 - takeScreenshot: 1-trends
 - tapOn: Friends
 - waitForAnimationToEnd

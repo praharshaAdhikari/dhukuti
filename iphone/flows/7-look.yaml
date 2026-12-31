@@ -1,7 +1,12 @@
 appId: np.dhukuti
 ---
-- tapOn: { text: Settings, retryTapIfNoChange: true }
-- waitForAnimationToEnd
+# A slow Mac can lose the first tap, so tap again if nothing opened.
+- repeat:
+    times: 3
+    while: { notVisible: Dark }
+    commands:
+      - tapOn: Settings
+      - waitForAnimationToEnd
 - takeScreenshot: 7-settings
 - tapOn: Dark
 - waitForAnimationToEnd

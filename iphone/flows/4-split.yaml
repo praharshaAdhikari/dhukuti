@@ -1,7 +1,12 @@
 appId: np.dhukuti
 ---
-- tapOn: { text: Add a payment, retryTapIfNoChange: true }
-- waitForAnimationToEnd
+# A slow Mac can lose the first tap, so tap again if the panel didn't open.
+- repeat:
+    times: 3
+    while: { notVisible: Cancel }
+    commands:
+      - tapOn: Add a payment
+      - waitForAnimationToEnd
 - inputText: "900"
 - tapOn: Meals
 - waitForAnimationToEnd
