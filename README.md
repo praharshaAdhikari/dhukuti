@@ -189,13 +189,13 @@ The release build is the real app. It is signed with the computer's debug key, w
 
 ### First run
 
-Dhukuti starts by asking you to [choose](#import-or-screen-reading). For screen reading:
+Dhukuti first asks which banks and wallets you use, then how your payments should [get in](#import-or-screen-reading). For screen reading:
 
-1. Choose **Read my screen**. The gear on Home opens Settings later.
-2. Turn on **Read bank screens** and **eSewa notifications**. For an app installed from a file, Android may first ask you to allow restricted settings in its app info.
-3. On a Xiaomi phone, turn on **Autostart** so the reader isn't stopped.
-4. Tap the update button on Home and link the accounts you use. Dhukuti reads no others.
-5. Tap **Update all**, or the arrows beside one account.
+1. Choose **Read my screen**, then **Agree and open settings**, and turn on **Read bank screens**. For an app installed from a file, Android may first ask you to allow restricted settings in its app info.
+2. Back in Dhukuti, tap **Update now**.
+3. Open Settings with the gear on Home and turn on **eSewa notifications**. On a Xiaomi phone, also turn on **Autostart** so the reader isn't stopped.
+
+The update button on Home links more accounts later. Dhukuti reads no others.
 
 Tracking starts six days before the first run.
 
@@ -207,6 +207,7 @@ Kotlin and Jetpack Compose, with SQLite for storage. The one third-party library
 |---|---|
 | `Parse.kt` | Turns the text on a page or in a notification into payments |
 | `Ledger.kt` | Duplicates, transfers, categories, balances and friends. No Android code |
+| `First.kt` | What someone new sees |
 | `Store.kt` | SQLite storage |
 | `Readers.kt` | The accessibility service and the notification listener |
 | `Sync.kt` | Update accounts: what may be tapped, signing in, and scrolling back |

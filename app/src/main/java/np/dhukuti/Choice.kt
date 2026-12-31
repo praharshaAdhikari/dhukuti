@@ -33,26 +33,16 @@ fun setImporting(c: Context, on: Boolean) {
 @Composable private fun Facts(look: Pair<Color, Color>, vararg l: Triple<Int, String, String>) =
     ListCard { l.forEach { (i, n, s) -> Item({ Disc(look.first) { Ic(i, look.second, 20.dp) } }, n, s) } }
 
-/** The first screen of all. Import is chosen at the start, as it asks for the least trust. */
-@Composable fun Choose(next: (Boolean) -> Unit) = Screen("Set up Dhukuti") {
-    var importing by remember { mutableStateOf(true) }
-    Text("How should Dhukuti get your payments?", style = Name.copy(color = Ink2))
-    Ways(importing) { importing = it }
-    Split("What this means", "")
-    if (importing) Facts(Plain, Triple(R.drawable.lock, "Sees only the files you choose", "It can't open or see your apps"), Triple(R.drawable.sync, "You do the updating", "Download new statements about once a week"),
-        Triple(R.drawable.receipt_long, "Works with five apps", "eSewa, Global IME, Nabil, Sanima and Siddhartha"))
-    else Facts(Plain, Triple(R.drawable.visibility, "Sees and taps in five apps", "eSewa, Global IME, Nabil, Sanima and Siddhartha"), Triple(R.drawable.fingerprint, "You sign in, it does the rest", "Touch the sensor when each app asks"),
-        Triple(R.drawable.notifications, "eSewa payments save themselves", "From eSewa's notifications, as they arrive"))
-    Text("Both keep everything on this phone. Dhukuti has no internet access. You can change this later.", Modifier.padding(horizontal = 4.dp), style = Sub)
-    Btn("Continue") { next(importing) }
-}
-
 @Composable fun Terms(back: () -> Unit, agree: () -> Unit) = Screen("Before you turn it on", back = back) {
     Text("Android calls this an accessibility service. It's a powerful permission, so here is what Dhukuti does with it.", style = Name.copy(color = Ink2))
+    Promises()
+    Column { Btn("Agree and open Android settings", onClick = agree); Btn("Import statements instead", false, onClick = back) }
+}
+
+@Composable fun Promises() = Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
     Facts(Good, Triple(R.drawable.receipt_long, "Reads your payments", "Statements, history and balances"), Triple(R.drawable.sync, "Taps to reach your statement", "Only after you tap Update"))
     Split("What it never does", "")
-    Facts(Plain, *listOfNotNull(Triple(R.drawable.payments_f, "Pay or send money", "It never enters a PIN or a code sent to you"), Triple(R.drawable.lock, "Save your passwords", "You sign in yourself").takeUnless { BuildConfig.PASSWORDS }, Triple(R.drawable.visibility, "Read other apps", "Only the accounts you link")).toTypedArray())
-    Column { Btn("Agree and open Android settings", onClick = agree); Btn("Import statements instead", false, onClick = back) }
+    Facts(Plain, *listOfNotNull(Triple(R.drawable.payments_f, "Pay or send money", "It never enters a PIN or a code sent to you"), Triple(R.drawable.lock, "Save your passwords", "You sign in yourself").takeUnless { BuildConfig.PASSWORDS }, Triple(R.drawable.visibility, "Read other apps", if (Store.linked.isEmpty()) "Only the accounts you link" else "Only " + names(Store.linked))).toTypedArray())
 }
 
 /** Android keeps the choice for this app and restarts the screen in it. Auto follows the phone. */
@@ -91,8 +81,8 @@ fun setLook(c: Context, i: Int) { Store.setLook(i); c.getSystemService(UiModeMan
     }
     Split("Look", "")
     ListCard { Box(Modifier.padding(12.dp)) { Seg(LOOKS.map { it.first }, Store.look) { setLook(c, it) } } }
-    Split("Payment source", "")
-    ListCard { link(if (importing) R.drawable.upload_file else R.drawable.visibility, if (importing) "Import statements" else "Read my screen", "Tap to change", Plain) { go("source") } }
+    if (!BuildConfig.IMPORT_ONLY) Split("Payment source", "")
+    if (!BuildConfig.IMPORT_ONLY) ListCard { link(if (importing) R.drawable.upload_file else R.drawable.visibility, if (importing) "Import statements" else "Read my screen", "Tap to change", Plain) { go("source") } }
 }
 
 @Composable fun Source(back: () -> Unit, change: (Boolean) -> Unit) = Screen("Payment source", back = back) {

@@ -55,6 +55,9 @@ object Store {
     }
     /** Nobody has chosen between files and screen reading yet. Phones that already hold payments were reading the screen. */
     val undecided get() = !BuildConfig.IMPORT_ONLY && "source" !in kv && ledger.rows.isEmpty()
+    /** Someone new, who sees how to set Dhukuti up. Once they have been through it, Home does the reminding. */
+    val fresh get() = "begun" !in kv && ledger.rows.isEmpty()
+    fun begin() = put("begun", "1")
     /** Payments come only from statement files. */
     val importing get() = tick.let { BuildConfig.IMPORT_ONLY || undecided || kv["source"] == "import" }
     fun setImporting(on: Boolean) { put("source", if (on) "import" else "screen"); tick++ }

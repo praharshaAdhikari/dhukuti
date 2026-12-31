@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -50,10 +51,10 @@ internal fun reached(acct: String) = Store.upto(acct)?.minusSeconds(1)?.toLocalD
 /** The account whose statement is oldest, once it is a week old. */
 fun late(today: LocalDate) = IMPORTS.keys.mapNotNull { a -> reached(a)?.let { a to ChronoUnit.DAYS.between(it, today) } }.filter { it.second >= 7 }.maxByOrNull { it.second }
 
-@Composable private fun Apps(today: LocalDate, first: Boolean, guide: (String) -> Unit) = ListCard {
-    IMPORTS.forEach { (a, kind) ->
-        val at = reached(a); val late = !first && at != null && ChronoUnit.DAYS.between(at, today) >= 7
-        val sub = if (first) kind else if (at == null) "Nothing imported yet" else "Up to ${at.format(DM)}" + if (late) ", ${ChronoUnit.DAYS.between(at, today)} days behind" else ""
+@Composable private fun Apps(today: LocalDate, guide: (String) -> Unit) = ListCard {
+    IMPORTS.keys.forEach { a ->
+        val at = reached(a); val late = at != null && ChronoUnit.DAYS.between(at, today) >= 7
+        val sub = if (at == null) "Nothing imported yet" else "Up to ${at.format(DM)}" + if (late) ", ${ChronoUnit.DAYS.between(at, today)} days behind" else ""
         Item({ if (late) Mark(false) else Disc(Plain.first) { Text(a.take(1), style = Title) } }, a, sub, onClick = { guide(a) }) { Ic(R.drawable.chevron_right) }
     }
 }
@@ -62,32 +63,22 @@ fun late(today: LocalDate) = IMPORTS.keys.mapNotNull { a -> reached(a)?.let { a 
 
 @Composable private fun Count(label: String, n: Int, sub: String) = Box24 { Text(label, style = Lab); Text("$n", style = num(48, 56)); Text(sub, style = Sub) }
 
-@Composable fun ImportFirst(today: LocalDate, choose: () -> Unit, guide: (String) -> Unit, later: () -> Unit) = Screen("Set up Dhukuti") {
-    Text("Dhukuti reads the statements you download from your payment apps.", style = Name.copy(color = Ink2))
-    ListCard {
-        listOf(Triple(R.drawable.upload_file, "You choose the files", "Dhukuti can't open or see your bank apps"), Triple(R.drawable.lock, "Stays on this $PHONE", "Dhukuti has no internet access"))
-            .forEach { (i, n, s) -> Item({ Disc(Info.first) { Ic(i, Info.second, 20.dp) } }, n, s) }
-    }
-    Split("How to get a statement", "")
-    Apps(today, true, guide)
-    Column { Btn("Choose files", onClick = choose); Btn("Not now", false, onClick = later) }
-}
-
 @Composable fun ImportAgain(today: LocalDate, back: () -> Unit, choose: () -> Unit, guide: (String) -> Unit) = Screen("Import statements", back = back) {
-    Apps(today, false, guide)
+    Apps(today, guide)
     Text("Tap an account to see how to get its statement. You can also share a file to Dhukuti from another app.", Modifier.padding(horizontal = 4.dp), style = Sub)
     Btn("Choose files", onClick = choose)
 }
+
+@Composable internal fun HowTo(acct: String, side: Dp) =
+    listOf("Open ${when (acct) { ESEWA -> "Statement"; GIME -> "View Statement"; else -> "Full Statement" }} in $acct", "Pick the last 7 days or more", if (acct == ESEWA) "Download it as an Excel file" else "Download it as a PDF", "Come back and choose the file").forEachIndexed { i, s ->
+        Item({ Disc(Plain.first) { Text("${i + 1}", style = Title) } }, s, null, side, 56.dp, lines = 3)
+    }
 
 @Composable fun GuideSheet(first: String, close: () -> Unit, open: (String) -> Unit) = Bottom(close) {
     var acct by remember { mutableStateOf(first) }
     Text("Get your $acct statement", style = Head)
     Row(Modifier.horizontalScroll(rememberScrollState(if (first == IMPORTS.keys.last()) Int.MAX_VALUE else 0)), Arrangement.spacedBy(8.dp)) { IMPORTS.keys.forEach { Chip(it, it == acct) { acct = it } } }
-    Column {
-        listOf("Open ${when (acct) { ESEWA -> "Statement"; GIME -> "View Statement"; else -> "Full Statement" }} in $acct", "Pick the last 7 days or more", if (acct == ESEWA) "Download it as an Excel file" else "Download it as a PDF", "Come back here and choose the file").forEachIndexed { i, s ->
-            Item({ Disc(Plain.first) { Text("${i + 1}", style = Title) } }, s, null, 0.dp, 56.dp)
-        }
-    }
+    Column { HowTo(acct, 0.dp) }
     // An iPhone app can't open another one by name, so there it goes on to choosing the file.
     Buttons { Finish(if (IPHONE) "Choose files" else "Open $acct") { open(acct) }; if (LocalLeave.current == null) Btn("Close", false, onClick = close) }
 }

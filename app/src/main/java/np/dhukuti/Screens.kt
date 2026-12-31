@@ -36,7 +36,7 @@ internal fun lastRead(l: List<String>, today: LocalDate) = l.mapNotNull(Store::l
 internal sealed interface Ask { data object Dates : Ask; data class One(val id: Long, val split: Boolean = false) : Ask; data class Queue(val ids: List<Long>, val at: Int = 0, val notes: Boolean = false) : Ask; data class Add(val friends: Boolean, val friend: String = "") : Ask; data class Balance(val acct: String) : Ask; data class Keep(val acct: String) : Ask; data class Login(val acct: String) : Ask; data class Guide(val acct: String) : Ask; data class Account(val acct: String) : Ask; data object SignIn : Ask; data object Stop : Ask; data object Wipe : Ask }
 
 /** The page Back leads to. [up] is where Update accounts was opened from, and [into] where Import was. */
-internal fun above(tab: String, up: String, into: String, undecided: Boolean) = when (tab) { "friend" -> "friends"; "danger", "link" -> "sync"; "rows" -> "check"; "check" -> "import"; "sync" -> up; "import" -> into; "source", "first" -> "setup"; "terms" -> if (undecided) "setup" else "source"; else -> "home" }
+internal fun above(tab: String, up: String, into: String) = when (tab) { "friend" -> "friends"; "danger", "link" -> "sync"; "rows" -> "check"; "check" -> "import"; "sync" -> up; "import" -> into; "source" -> "setup"; "terms" -> "source"; else -> "home" }
 
 @Composable internal fun Tabs(now: String, go: (String) -> Unit) = Row(Modifier.fillMaxWidth().background(Card).drawBehind { drawRect(Line, size = Size(size.width, 1.dp.toPx())) }.navigationBarsPadding()) {
     listOf(Triple("home", "Home", R.drawable.home to R.drawable.home_f), Triple("trends", "Trends", R.drawable.bar_chart to R.drawable.bar_chart),
@@ -63,7 +63,7 @@ internal fun above(tab: String, up: String, into: String, undecided: Boolean) = 
         val asks = buildList<@Composable () -> Unit> {
             fun need(icon: Int, name: String, sub: String, open: () -> Unit) = add { Item({ Disc(Warn.first) { Ic(icon, Warn.second, 20.dp) } }, name, sub, onClick = open) { Ic(R.drawable.chevron_right) } }
             if (Store.importing) {
-                if (IMPORTS.keys.all { Store.upto(it) == null }) need(R.drawable.upload_file, "Import your first statement", "See where your money goes") { go("import") }
+                if (IMPORTS.keys.all { Store.upto(it) == null }) need(R.drawable.upload_file, "Import your first statement", Store.linked.let { if (it.isEmpty()) "See where your money goes" else names(it) + if (it.size == 1) " is waiting" else " are waiting" }) { go("import") }
                 else late(today)?.let { (a, n) -> need(R.drawable.upload_file, "$a is $n days behind", "Import its statement to catch up") { go("import") } }
             } else if (!reader) need(R.drawable.visibility, "Screen reading is off", "Turn it on to save new payments") { go("setup") }
             else if (Store.linked.isEmpty()) need(R.drawable.account_balance_f, "Link your accounts", "Choose the banks and wallets you use") { go("link") }

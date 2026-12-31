@@ -30,7 +30,7 @@ internal var resumed by mutableIntStateOf(0)
     val today = remember(resumed, Store.tick) { LocalDate.now() }
     var tab by remember { mutableStateOf("home") }
     // The pages open on each tab, so coming back to a tab comes back to where you were.
-    val open = remember { mutableStateMapOf<String, List<String>>().apply { if (Store.ledger.rows.isEmpty()) put("home", listOf("first")) } }
+    val open = remember { mutableStateMapOf<String, List<String>>().apply { if (Store.fresh) put("home", listOf("first")) } }
     val page = open[tab]?.lastOrNull() ?: tab
     var into by remember { mutableStateOf("home") }; var who by remember { mutableStateOf("") }
     var span by rememberSaveable { mutableStateOf<Period?>(null) }
@@ -40,7 +40,7 @@ internal var resumed by mutableIntStateOf(0)
     fun back() { open[tab] = open[tab].orEmpty().dropLast(1) }
     fun home() { open -= "home"; tab = "home" }
     // Files that were chosen, or shared from another app. Emptied last, as a change to the list stops the reading.
-    LaunchedEffect(Import.shared) { val l = Import.shared; if (l.isNotEmpty()) { Import.open(l, ::statement); ask = Check; Import.shared = emptyList() } }
+    LaunchedEffect(Import.shared) { val l = Import.shared; if (l.isNotEmpty()) { Store.begin(); Import.open(l, ::statement); ask = Check; Import.shared = emptyList() } }
     Box(Modifier.fillMaxSize().background(Bg)) {
         Pages(page, ::up, { it != "first" }, ::back, ::go, { Tabs(TABS.first { tab == it }) { if (it != tab) tab = it else if (open[it].isNullOrEmpty()) toTop++ else open -= it } }) { p ->
             CompositionLocalProvider(LocalBefore provides when { p in TABS || p == "first" -> null; up(p) == "setup" -> "Settings"; else -> up(p).replaceFirstChar(Char::uppercase) }) {
@@ -52,7 +52,7 @@ internal var resumed by mutableIntStateOf(0)
                     "friend" -> Friend(who, ::back) { ask = it }
                     "accounts" -> Accounts(today, ::back, {}) { ask = it }
                     "import" -> ImportAgain(today, ::back, ::chooseFiles) { ask = Ask.Guide(it) }
-                    "first" -> ImportFirst(today, ::chooseFiles, { ask = Ask.Guide(it) }, ::home)
+                    "first" -> First(false, {}, ::chooseFiles, {}, {}, { Store.begin(); home(); ask = Ask.Add(false) }, {}) { Store.begin(); home() }
                     "setup" -> Settings(::back, { go("import") }) { ask = Ask.Guide(SID) }
                 }
             }

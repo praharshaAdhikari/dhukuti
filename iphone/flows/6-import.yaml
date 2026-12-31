@@ -1,9 +1,15 @@
 appId: np.dhukuti
 ---
-- assertVisible: Set up Dhukuti
+- assertVisible: See where your money goes
 - takeScreenshot: 6-first
-- tapOn: { text: "Siddhartha.*", retryTapIfNoChange: true }
+- tapOn: { text: "Get started", retryTapIfNoChange: true }
 - waitForAnimationToEnd
+- assertVisible: Which do you use?
+- tapOn: "Siddhartha.*"
+- takeScreenshot: 6-accounts
+- tapOn: Continue
+- waitForAnimationToEnd
+- assertVisible: Get your first statement
 - takeScreenshot: 6-guide
 - tapOn: Choose files
 - waitForAnimationToEnd

@@ -93,7 +93,7 @@ val Fill = Brush.verticalGradient(listOf(Color(0xFFF3D67A), Pri))
 val Gold get() = listOf(0f to two(0xFFB08528, 0xFFD2A236), 0.2f to two(0xFFC39A3C, 0xFFE9C765), 0.36f to two(0xFFE2C478, 0xFFFBEBB0), 0.52f to two(0xFFC29737, 0xFFE8C45D),
     0.72f to two(0xFFB18629, 0xFFD3A43A), 0.88f to two(0xFFC69E44, 0xFFEACA6C), 1f to two(0xFFB3892E, 0xFFD8AC43))
 /** A shine crosses it at a slant. It is [tall] high and fills from [left] to [right]. It stays still on the screen while its page is [aside], so no line shows between two tabs. */
-private fun DrawScope.gold(tall: Float, aside: Float, left: Float = 0f, right: Float = size.width) {
+internal fun DrawScope.gold(tall: Float, aside: Float, left: Float = 0f, right: Float = size.width) {
     val x = 0.883f; val y = 0.469f; val far = (size.width * x + tall * y) / 2; val mid = Offset(size.width / 2 - aside, tall / 2)
     drawRect(Brush.linearGradient(*Gold.toTypedArray(), start = mid - Offset(x * far, y * far), end = mid + Offset(x * far, y * far)), Offset(left, 0f), Size(right - left, tall))
 }
@@ -144,11 +144,11 @@ private val Lined = compositionLocalOf { false }
 }
 
 /** The one list row used everywhere. [side] is the space at each end. */
-@Composable fun Item(icon: @Composable () -> Unit, name: String, sub: String?, side: Dp = 16.dp, minH: Dp = 64.dp, onClick: (() -> Unit)? = null, below: (@Composable () -> Unit)? = null, end: @Composable () -> Unit = {}) =
+@Composable fun Item(icon: @Composable () -> Unit, name: String, sub: String?, side: Dp = 16.dp, minH: Dp = 64.dp, onClick: (() -> Unit)? = null, below: (@Composable () -> Unit)? = null, lines: Int = 1, end: @Composable () -> Unit = {}) =
     Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).then(if (Lined.current) Modifier.drawBehind { drawRect(Line, Offset(side.toPx(), 0f), Size(size.width - side.toPx() * 2, 1.dp.toPx())) } else Modifier).heightIn(min = minH).padding(horizontal = side, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         icon()
         if (below != null) Column(Modifier.weight(1f)) { Row { Text(name, Modifier.weight(1f), style = Name, maxLines = 1, overflow = TextOverflow.Ellipsis); end() }; below() }
-        else { Column(Modifier.weight(1f)) { Text(name, style = Name, maxLines = 1, overflow = TextOverflow.Ellipsis); if (sub != null) Text(sub, style = Sub) }; end() }
+        else { Column(Modifier.weight(1f)) { Text(name, style = Name, maxLines = lines, overflow = TextOverflow.Ellipsis); if (sub != null) Text(sub, style = Sub) }; end() }
     }
 
 @Composable fun Chip(text: String, on: Boolean, round: Dp = 8.dp, color: Color = Ink2, @DrawableRes icon: Int? = null, onClick: () -> Unit) =

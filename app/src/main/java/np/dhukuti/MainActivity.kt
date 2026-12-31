@@ -92,7 +92,7 @@ private fun autostart(c: Context) = runCatching {
     val bell = remember(resumed) { on(c, "enabled_notification_listeners", EsewaListener::class.java) }
     val auto = remember(resumed) { autostart(c) }
     val today = remember(resumed, Store.tick) { LocalDate.now() }
-    var tab by rememberSaveable { mutableStateOf(start?.takeIf { it != "ask" && it != "split" } ?: if (Store.undecided || BuildConfig.IMPORT_ONLY && Store.ledger.rows.isEmpty()) "setup" else "home") }
+    var tab by rememberSaveable { mutableStateOf(start?.takeIf { it != "ask" && it != "split" } ?: if (Store.fresh) "first" else "home") }
     // Where Back leads from the pages that can be opened from more than one place.
     var up by rememberSaveable { mutableStateOf("home") }; var into by rememberSaveable { mutableStateOf("home") }
     var ask by remember { mutableStateOf<Ask?>(when (start) { "ask" -> Ask.Queue(Store.ledger.unsorted().map { it.id }); "split" -> Ask.One(Store.ledger.visible().first { it.shares.isNotEmpty() }.id, true); else -> if (Store.askNotes) Ask.Queue(Store.noteless(), notes = true) else null }) }
@@ -105,7 +105,7 @@ private fun autostart(c: Context) = runCatching {
     var first by rememberSaveable { mutableStateOf(SID) }
     fun warn(acct: String) { first = acct; ask = null; tab = "danger" }
     val scope = rememberCoroutineScope()
-    fun open(l: List<Chosen>) { if (l.isNotEmpty()) scope.launch { Import.open(l) { statement(c, it) }; ask = null; tab = "check" } }
+    fun open(l: List<Chosen>) { if (l.isNotEmpty()) scope.launch { Store.begin(); Import.open(l) { statement(c, it) }; ask = null; tab = "check" } }
     // Any kind of file can be chosen: file managers label old Excel files in different ways, and a wrong one gets a clear answer.
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l -> open(l.map { chosen(c, it) }) }
     val choose = { runCatching { picker.launch(arrayOf("*/*")) }.onFailure { Toast.makeText(c, "Could not open your files", Toast.LENGTH_SHORT).show() }; Unit }
@@ -114,7 +114,7 @@ private fun autostart(c: Context) = runCatching {
     if (tab in listOf("check", "rows", "done") && Import.files.isEmpty()) tab = "import"
     // What an update found is cleared once its page has slid away, so it doesn't change on the way out.
     fun leave() { tab = up; scope.launch { delay(SLIDE + 100L); if (tab != "sync" && !Sync.running) Sync.outcomes.clear() } }
-    val above = { t: String -> above(t, up, into, Store.undecided) }
+    val above = { t: String -> above(t, up, into) }
     Column(Modifier.fillMaxSize().background(Bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         Pages(tab, above, { it !in listOf("setup", "first", "terms", "source") }, { if (tab == "sync") leave() else tab = above(tab) }, { tab = it }, { Tabs(tab) { tab = it } }) { page ->
             when (page) {
@@ -131,11 +131,11 @@ private fun autostart(c: Context) = runCatching {
                 "check" -> ImportCheck({ tab = "import" }, choose, { file = it; tab = "rows" }) { Import.save(); tab = if (Import.added.isEmpty()) "home" else "done" }
                 "rows" -> Import.files.getOrNull(file)?.takeIf { it.stmt != null }?.let { ImportRows(it, today) { tab = "check" } }
                 "done" -> ImportDone({ tab = "home" }) { tab = "home"; ask = Ask.Queue(it) }
-                "terms" -> Terms({ tab = if (Store.undecided) "setup" else "source" }) { setImporting(c, false); tab = "setup"; openPage(c, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                "terms" -> Terms({ tab = "source" }) { setImporting(c, false); tab = "setup"; openPage(c, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                 "source" -> Source({ tab = "setup" }) { if (it) ask = Ask.Stop else tab = "terms" }
-                else -> if (BuildConfig.IMPORT_ONLY || page == "first") ImportFirst(today, choose, { ask = Ask.Guide(it) }) { tab = "home" }
-                else if (Store.undecided) Choose { if (it) { setImporting(c, true); tab = "first" } else tab = "terms" }
-                else SettingsPage(today, reader, bell, auto, { tab = "home" }, { up = "setup"; into = "setup"; tab = it }) { ask = Ask.Guide(ESEWA) }
+                "first" -> { fun leave(to: String) { Store.begin(); tab = to }
+                    First(reader, { setImporting(c, it) }, choose, { openPage(c, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, { leave("sync"); update(c, Store.linked) }, { leave("home"); ask = Ask.Add(false) }, { Promises() }) { leave("home") } }
+                else -> SettingsPage(today, reader, bell, auto, { tab = "home" }, { up = "setup"; into = "setup"; tab = it }) { ask = Ask.Guide(ESEWA) }
             }
         }
     }

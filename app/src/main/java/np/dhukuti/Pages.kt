@@ -33,7 +33,7 @@ import kotlin.math.round
 
 /** An iPhone's page slide, as Ionic and React Navigation copy it: this curve, with the page beneath moving 30% as far. */
 const val SLIDE = 500
-private val CURVE = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+internal val CURVE = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 private const val BENEATH = 0.3f
 
 val TABS = listOf("home", "trends", "friends", "activity")
@@ -107,7 +107,7 @@ private class Slide(val lower: String?, val upper: String, val side: Int = 0, x:
         if (s.side == 0) Smooth.saw(n, System.nanoTime() - start)
         s = Slide(null, page)
     }
-    PredictiveBackHandler(page != "home") { events ->
+    PredictiveBackHandler(page != "home" && page != "first") { events ->
         val slides = page !in TABS && smooth(); val to = up(page)
         try {
             events.collect { e ->
@@ -189,4 +189,4 @@ private class Slide(val lower: String?, val upper: String, val side: Int = 0, x:
 }
 
 /** How far the finger has dragged the page, from either edge. */
-private fun pulled(e: BackEventCompat, w: Int) = (if (e.touchX.isNaN()) e.progress else if (e.swipeEdge == BackEventCompat.EDGE_LEFT) e.touchX / w else 1 - e.touchX / w).coerceIn(0f, 1f)
+internal fun pulled(e: BackEventCompat, w: Int) = (if (e.touchX.isNaN()) e.progress else if (e.swipeEdge == BackEventCompat.EDGE_LEFT) e.touchX / w else 1 - e.touchX / w).coerceIn(0f, 1f)
