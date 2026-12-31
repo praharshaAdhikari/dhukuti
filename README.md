@@ -167,6 +167,8 @@ Download `dhukuti-friends.apk` from the [latest release](https://github.com/prah
 
 Then follow [First run](#first-run).
 
+**On an iPhone:** download `Dhukuti.ipa` from the [releases](https://github.com/praharshaAdhikari/dhukuti/releases) and follow [these steps](iphone/INSTALL.md) from a Windows or Linux computer. It imports statement files only.
+
 ## Build and install
 
 Needs JDK 17 or newer, the Android SDK (platform 35), and a phone with Android 12 or later.
