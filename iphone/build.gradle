@@ -1,0 +1,68 @@
+plugins {
+    id 'org.jetbrains.kotlin.multiplatform' version '2.4.21'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.4.21'
+}
+
+// The iPhone version compiles the Android app's own files, so there is one copy of the money logic and the screens.
+// The Java*.kt and Android*.kt files stand in for the few Java and Android classes those files use, under the same names.
+def app = '../app/src'
+def cmp = '1.13.0'
+
+/** Android's icons as Kotlin, and the numbers Android gives icons and fonts. */
+def icons = tasks.register('icons') {
+    def drawables = fileTree("$app/main/res/drawable") { exclude 'launcher_*.xml' }; def fonts = fileTree("$app/main/res/font")
+    def out = layout.buildDirectory.dir('icons')
+    inputs.files(drawables, fonts); outputs.dir(out)
+    doLast {
+        def one = { String x, String name, String other -> def m = x =~ /android:$name="([^"]*)"/; m ? m[0][1] : other }
+        def l = drawables.files.sort { it.name }; def f = fonts.files.sort { it.name }
+        def name = { it.name.replaceAll(/\..*/, '') }
+        new File(out.get().asFile, 'R.kt').text = "package np.dhukuti\n\nobject R {\n    object drawable {\n" + l.withIndex().collect { x, i -> "        const val ${name(x)} = $i\n" }.join() + "    }\n    object font {\n" +
+            f.withIndex().collect { x, i -> "        const val ${name(x)} = $i\n" }.join() + "    }\n}\n\ninternal class Drawn(val size: Float, val scale: Float, val evenOdd: Boolean, val path: String)\ninternal val DRAWN = arrayOf(\n" +
+            l.collect { x ->
+                def s = x.text; if (s.count('<path') != 1) throw new GradleException("$x.name has more than one path, which the iPhone version can't draw yet")
+                "    Drawn(${one(s, 'viewportWidth', '')}f, ${one(s, 'scaleX', '1')}f, ${one(s, 'fillType', '') == 'evenOdd'}, \"${one(s, 'pathData', '')}\"),\n"
+            }.join() + ")\ninternal val FONTS = arrayOf(${f.collect { "\"${name(it)}\"" }.join(', ')})\n"
+    }
+}
+
+kotlin {
+    [iosArm64(), iosSimulatorArm64()].each { it.binaries.executable { baseName = 'Dhukuti'; entryPoint = 'np.dhukuti.main' } }
+    linuxX64()   // only to run the tests without a Mac
+    applyDefaultHierarchyTemplate()
+    compilerOptions { optIn.add('androidx.compose.ui.ExperimentalComposeUiApi') }
+    sourceSets {
+        nativeMain {
+            kotlin.srcDir("$app/main/java")
+            kotlin.include('*.kt', '**/Ledger.kt', '**/Parse.kt', '**/Statement.kt', '**/Check.kt', '**/Disk.kt')
+            dependencies {
+                implementation 'org.jetbrains.kotlinx:kotlinx-datetime:0.9.1'
+                implementation "org.jetbrains.compose.runtime:runtime:$cmp"   // the Compose plugin wants it even where there are no screens
+            }
+        }
+        nativeTest {
+            kotlin.srcDir("$app/test/java")
+            kotlin.include('*.kt', '**/LedgerTest.kt', '**/ImportTest.kt', '**/PdfTest.kt')
+            dependencies { implementation 'org.jetbrains.kotlin:kotlin-test:2.4.21' }
+        }
+        iosMain {
+            kotlin.srcDir("$app/main/java"); kotlin.srcDir(icons)
+            kotlin.include('*.kt', '**/Store.kt', '**/Ui.kt', '**/Pages.kt', '**/Period.kt', '**/Import.kt', '**/First.kt', '**/Screens.kt', '**/Sheets.kt')
+            dependencies {
+                implementation "org.jetbrains.compose.material3:material3:$cmp"
+                implementation "org.jetbrains.compose.ui:ui-backhandler:$cmp"
+            }
+        }
+        iosTest {
+            kotlin.srcDir("$app/test/java")
+            kotlin.include('*.kt', '**/PagesTest.kt', '**/PeriodTest.kt')
+        }
+        // The simulator shows the sample data, like Android's debug version.
+        iosSimulatorArm64Main { kotlin.srcDir("$app/debug/java"); kotlin.include('*.kt', '**/Demo.kt') }
+    }
+}
+tasks.withType(org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest).configureEach {
+    testLogging { events 'failed'; showStandardStreams = true; exceptionFormat = 'full' }
+    environment('TEST_FILES', file("$app/test/resources").absolutePath)
+    environment('SIMCTL_CHILD_TEST_FILES', file("$app/test/resources").absolutePath)
+}

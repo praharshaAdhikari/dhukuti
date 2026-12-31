@@ -1,0 +1,19 @@
+appId: np.dhukuti
+---
+- tapOn: { text: Add a payment, retryTapIfNoChange: true }
+- waitForAnimationToEnd
+- inputText: "120"
+- waitForAnimationToEnd
+- swipe: { start: "50%, 14%", end: "50%, 85%", duration: 500 }
+- waitForAnimationToEnd
+- assertVisible: "Discard this payment.*"
+- takeScreenshot: 5-discard
+- tapOn: Keep editing
+- waitForAnimationToEnd
+- takeScreenshot: 5-kept
+- tapOn: Cancel
+- waitForAnimationToEnd
+- tapOn: Discard
+- waitForAnimationToEnd
+- assertVisible: Latest payments
+- takeScreenshot: 5-gone

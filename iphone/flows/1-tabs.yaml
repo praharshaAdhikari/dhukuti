@@ -1,0 +1,18 @@
+appId: np.dhukuti
+---
+- assertVisible: Dhukuti
+- takeScreenshot: 1-home
+- tapOn: { text: Trends, retryTapIfNoChange: true }
+- waitForAnimationToEnd
+- takeScreenshot: 1-trends
+- tapOn: Friends
+- waitForAnimationToEnd
+- takeScreenshot: 1-friends
+- tapOn: Activity
+- waitForAnimationToEnd
+- takeScreenshot: 1-activity
+- swipe: { start: "50%, 75%", end: "50%, 30%" }
+- waitForAnimationToEnd
+- takeScreenshot: 1-activity-scrolled
+- tapOn: Home
+- waitForAnimationToEnd

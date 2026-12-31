@@ -19,10 +19,3 @@ fun demo(): Ledger? {
         t(41, "Shop", "Groceries", 5200.0, SID, 12, 0), t(47, "Client", "Income", 15000.0, NABIL, 12, 0), t(75, "Workshop", "Servicing", 2400.0, SID, 12, 0), t(130, "Petrol pump", "Petrol", 1900.0, SID, 9, 15),
         t(215, "Shop", "Groceries", 7300.0, SID, 12, 0), t(390, "Khaja Ghar", "Meals", 1250.0, SID, 12, 0), t(420, "Petrol pump", "Petrol", 900.0, SID, 9, 15)))
 }
-
-/** Lets a screenshot script open any screen: am start --es screen trends */
-fun demoScreen(i: android.content.Intent): String? = i.getStringExtra("screen")?.let {
-    if (it != "syncdone") return@let it
-    Sync.outcomes.putAll(mapOf(ESEWA to Outcome("2 new payments", true, 2), SID to Outcome("3 new payments", true, 3), NABIL to Outcome("Nothing new", true), GIME to Outcome("Sign-in timed out. Tap to try again", false)))
-    "sync"
-}

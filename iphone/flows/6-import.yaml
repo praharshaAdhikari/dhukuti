@@ -1,0 +1,34 @@
+appId: np.dhukuti
+---
+- assertVisible: See where your money goes
+- takeScreenshot: 6-first
+- tapOn: { text: "Get started", retryTapIfNoChange: true }
+- waitForAnimationToEnd
+- assertVisible: Which do you use?
+- tapOn: "Siddhartha.*"
+- takeScreenshot: 6-accounts
+- tapOn: Continue
+- waitForAnimationToEnd
+- assertVisible: Get your first statement
+- takeScreenshot: 6-guide
+- tapOn: Choose files
+# The phone's own file picker, which a slow Mac takes a while to open.
+- extendedWaitUntil: { visible: Browse, timeout: 90000 }
+- takeScreenshot: 6-picker
+- tapOn: Browse
+- waitForAnimationToEnd
+- tapOn: { text: "On My iPhone", optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: 6-files
+- tapOn: "siddhartha.*"
+- tapOn: { text: "Open", optional: true }
+- waitForAnimationToEnd
+- assertVisible: Check your files
+- takeScreenshot: 6-check
+- tapOn: "Import .* payments?"
+- waitForAnimationToEnd
+- assertVisible: Import finished
+- takeScreenshot: 6-done
+- tapOn: Later
+- waitForAnimationToEnd
+- takeScreenshot: 6-home

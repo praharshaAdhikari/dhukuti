@@ -159,6 +159,13 @@ Transaction Date Description Withdraw Deposit BalanceS.N
         assertEquals("a week without payments", 0, read(evening, listOf(none))!!.page.rows.size)
     }
 
+    /** A year or more of payments. iPhones match text differently, so a long file could run out of room there. */
+    @Test fun readsALongBankPdf() {
+        val n = 3000; fun row(i: Int) = "2026-12-23 00:00:00 Fund Trf to NABIL BANK LTD (ESEW- Utility Payment, FUN 1.00 - ${n - i}.00$i"
+        val s = read(evening, listOf(sid.lines().take(8).joinToString("\n") + "\nOpening Balance : $n.00\nClosing Balance : 0.00", *(1..n).map(::row).chunked(40).map { it.joinToString("\n") }.toTypedArray(), sid2.lines().last()))!!
+        assertEquals(n, s.page.rows.size); assertEquals(n * 100L, s.page.rows.sumOf { it.paisa })
+    }
+
     @Test fun refusesDamagedBankPdfs() {
         assertNull(read(evening, listOf("An invoice. Opening Balance 5.00"))); assertNull(read(evening, emptyList()))
         fun refused(vararg p: String) = assertThrows(Unusable::class.java) { read(evening, p.toList()) }

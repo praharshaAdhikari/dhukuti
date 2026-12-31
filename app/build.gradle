@@ -66,4 +66,5 @@ dependencies {
     // Reads PDFs on every Android version. The encryption library it brings is only for locked files, which are refused.
     implementation('com.tom-roush:pdfbox-android:2.0.27.0') { exclude group: 'org.bouncycastle' }
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.apache.pdfbox:pdfbox:2.0.27'
 }

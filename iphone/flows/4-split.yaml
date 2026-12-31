@@ -1,0 +1,19 @@
+appId: np.dhukuti
+---
+- tapOn: { text: Add a payment, retryTapIfNoChange: true }
+- waitForAnimationToEnd
+- inputText: "900"
+- tapOn: Meals
+- waitForAnimationToEnd
+- scrollUntilVisible: { element: "Split with friends.*", direction: DOWN }
+- tapOn: "Split with friends.*"
+- waitForAnimationToEnd
+- tapOn: Maya
+- tapOn: Sita
+- waitForAnimationToEnd
+- takeScreenshot: 4-split
+- tapOn: Save
+- waitForAnimationToEnd
+- tapOn: Friends
+- waitForAnimationToEnd
+- takeScreenshot: 4-friends

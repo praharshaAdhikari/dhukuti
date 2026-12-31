@@ -1,37 +1,14 @@
 package np.dhukuti
 
-import android.app.Application
-import android.content.ContentValues
-import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
-import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-class App : Application() {
-    override fun onCreate() { super.onCreate(); Store.open(this) }
-}
-
-private class Db(c: Context) : SQLiteOpenHelper(c, "dhukuti.db", null, 3) {
-    override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE txn(id INTEGER PRIMARY KEY, acct TEXT, date TEXT, minute INTEGER, name TEXT, raw TEXT, paisa INTEGER, dir INTEGER, balance INTEGER, cat TEXT, note TEXT, friend TEXT, pair INTEGER, locked INTEGER, notif INTEGER, shares TEXT, what TEXT)")
-        db.execSQL("CREATE TABLE rule(shop TEXT PRIMARY KEY, cat TEXT)")
-        db.execSQL("CREATE TABLE opening(acct TEXT, balance INTEGER, PRIMARY KEY(acct, balance))")
-        db.execSQL("CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT)")
-    }
-    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
-        if (old < 2) db.execSQL("ALTER TABLE txn ADD COLUMN shares TEXT")
-        if (old < 3) db.execSQL("ALTER TABLE txn ADD COLUMN what TEXT")
-    }
-}
-
 /** The one copy of the data, shared by the screens and both readers. Used on the main thread only. */
 object Store {
-    private lateinit var db: SQLiteDatabase
+    private lateinit var disk: Disk
     private lateinit var data: Ledger
     /** Reading it also reads tick, so whichever screen part uses it redraws after a save. Compose skips parts whose inputs look unchanged. */
     val ledger: Ledger get() { tick; return data }
@@ -43,19 +20,11 @@ object Store {
     /** Payments from before this day are left out: tracking starts six days before the first run. */
     val since: LocalDate get() = LocalDate.parse(kv.getValue("since"))
 
-    fun open(c: Context) {
-        db = Db(c).writableDatabase
-        val rows = mutableListOf<Txn>(); val rules = mutableMapOf<String, String>(); val opens = mutableMapOf<String, Set<Long>>()
-        db.rawQuery("SELECT * FROM txn", null).use { q ->
-            while (q.moveToNext()) rows += Txn(q.getLong(0), q.getString(1), LocalDate.parse(q.getString(2)), q.getInt(3), q.getString(4), q.getString(5), q.getLong(6), q.getInt(7),
-                if (q.isNull(8)) null else q.getLong(8), q.getString(9), q.getString(10), q.getString(11), q.getLong(12), q.getInt(13) == 1, q.getInt(14) == 1,
-                q.getString(15)?.let { j -> JSONObject(j).let { o -> o.keys().asSequence().associateWith(o::getLong) } }.orEmpty(), q.getString(16).orEmpty())
-        }
-        db.rawQuery("SELECT * FROM rule", null).use { q -> while (q.moveToNext()) rules[q.getString(0)] = q.getString(1) }
-        db.rawQuery("SELECT * FROM opening", null).use { q -> while (q.moveToNext()) opens[q.getString(0)] = opens[q.getString(0)].orEmpty() + q.getLong(1) }
-        db.rawQuery("SELECT * FROM kv", null).use { q -> while (q.moveToNext()) kv[q.getString(0)] = q.getString(1) }
+    /** [sample] is shown instead of what is saved, and nothing is saved over it. */
+    fun open(d: Disk, sample: Ledger? = null) {
+        disk = d; val was = d.read(); kv += was.kv
         if ("since" !in kv) put("since", LocalDate.now().minusDays(6).toString())
-        data = demo()?.also { isDemo = true } ?: Ledger(rows, rules, opens)
+        isDemo = sample != null; data = sample ?: Ledger(was.rows, was.rules.toMutableMap(), was.openings.toMutableMap())
         saved = ledger.rows.toMap()
         if ("linked" !in kv) put("linked", inUse(data.rows.values, kv).joinToString(","))
         // Loans saved before notes existed are asked about once, then listed on Home until each has one.
@@ -67,7 +36,7 @@ object Store {
 
     private fun put(k: String, v: String) {
         kv[k] = v
-        db.insertWithOnConflict("kv", null, ContentValues().apply { put("k", k); put("v", v) }, SQLiteDatabase.CONFLICT_REPLACE)
+        disk.put(k, v)
     }
 
     fun add(page: Page): Int {
@@ -86,6 +55,9 @@ object Store {
     }
     /** Nobody has chosen between files and screen reading yet. Phones that already hold payments were reading the screen. */
     val undecided get() = !BuildConfig.IMPORT_ONLY && "source" !in kv && ledger.rows.isEmpty()
+    /** Someone new, who sees how to set Dhukuti up. Once they have been through it, Home does the reminding. */
+    val fresh get() = "begun" !in kv && ledger.rows.isEmpty()
+    fun begin() = put("begun", "1")
     /** Payments come only from statement files. */
     val importing get() = tick.let { BuildConfig.IMPORT_ONLY || undecided || kv["source"] == "import" }
     fun setImporting(on: Boolean) { put("source", if (on) "import" else "screen"); tick++ }
@@ -131,7 +103,7 @@ object Store {
     val signsIn get() = tick.let { kv["signin"] == "1" }
     fun setSignsIn(on: Boolean) { put("signin", if (on) "1" else "0"); tick++ }
     fun setVault(v: String?, has: Set<String>) {
-        if (v != null) put("vault", v) else { kv -= "vault"; db.delete("kv", "k = 'vault'", null) }
+        if (v != null) put("vault", v) else { kv -= "vault"; disk.put("vault", null) }
         put("vault.has", has.joinToString(",")); tick++
     }
     /** Set before a password is sent and cleared once the bank lets it in, so a wrong one is never sent twice. */
@@ -152,18 +124,12 @@ object Store {
     private fun save() {
         tick++
         if (isDemo) return
-        db.beginTransaction()
-        try {
-            for (t in ledger.rows.values) if (saved[t.id] != t) db.insertWithOnConflict("txn", null, ContentValues().apply {
-                put("id", t.id); put("acct", t.acct); put("date", t.date.toString()); put("minute", t.minute); put("name", t.name); put("raw", t.raw); put("paisa", t.paisa); put("dir", t.dir)
-                put("balance", t.balance); put("cat", t.cat); put("note", t.note); put("friend", t.friend); put("pair", t.pair); put("locked", t.locked); put("notif", t.notif)
-                put("shares", if (t.shares.isEmpty()) null else JSONObject(t.shares).toString()); put("what", t.what)
-            }, SQLiteDatabase.CONFLICT_REPLACE)
-            db.delete("rule", null, null)
-            for ((s, c) in ledger.rules) db.insert("rule", null, ContentValues().apply { put("shop", s); put("cat", c) })
-            for ((a, set) in ledger.openings) for (b in set) db.insertWithOnConflict("opening", null, ContentValues().apply { put("acct", a); put("balance", b) }, SQLiteDatabase.CONFLICT_IGNORE)
-            db.setTransactionSuccessful()
-        } finally { db.endTransaction() }
+        disk.save(ledger.rows.values.filter { saved[it.id] != it }, ledger)
         saved = ledger.rows.toMap()
     }
+}
+
+/** The accounts someone already uses, for phones that had Dhukuti before accounts were linked by choice. */
+fun inUse(rows: Collection<Txn>, kv: Map<String, String>) = APPS.values.filter { a ->
+    rows.any { it.acct == a } || listOf("read", "sync", "bal", "upto").any { "$it.$a" in kv } || a in kv["vault.has"].orEmpty().split(",")
 }

@@ -1,9 +1,5 @@
 package np.dhukuti
 
-import android.animation.ValueAnimator
-import android.app.ActivityManager
-import android.content.Context
-import android.os.PowerManager
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
@@ -28,7 +24,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.CancellationException
@@ -38,18 +33,20 @@ import kotlin.math.round
 
 /** An iPhone's page slide, as Ionic and React Navigation copy it: this curve, with the page beneath moving 30% as far. */
 const val SLIDE = 500
-private val CURVE = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+internal val CURVE = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 private const val BENEATH = 0.3f
 
 val TABS = listOf("home", "trends", "friends", "activity")
 enum class Go { Push, Pop, Switch }
 
-/** Opening a page pushes it on top, going to one it came from pops it, and tabs switch side by side. */
-fun way(from: String, to: String, up: (String) -> String) =
-    if (to in generateSequence(from) { if (it in TABS) null else up(it) }.drop(1)) Go.Pop else if (to in TABS) Go.Switch else Go.Push
+private fun under(page: String, up: (String) -> String) = generateSequence(page) { if (it in TABS) null else up(it) }
+
+/** Opening a page pushes it on top, going to one it came from pops it, and tabs switch side by side. iPhone tabs [keep] the page they were on, so there a page of another tab is a switch too. */
+fun way(from: String, to: String, keep: Boolean = false, up: (String) -> String) =
+    if (to in under(from, up).drop(1)) Go.Pop else if (to in TABS || keep && under(from, up).last() != under(to, up).last()) Go.Switch else Go.Push
 
 /** Which side a tab comes in from: 1 for the right, -1 for the left. A page counts as the tab it was opened from. */
-fun side(from: String, to: String, up: (String) -> String) = if (TABS.indexOf(to) > TABS.indexOf(generateSequence(from) { if (it in TABS) null else up(it) }.last())) 1 else -1
+fun side(from: String, to: String, up: (String) -> String) = if (TABS.indexOf(under(to, up).last()) > TABS.indexOf(under(from, up).last())) 1 else -1
 
 /** Whether letting go turns to the next tab: a flick decides, otherwise how far it was pulled. [speed] is in screen widths a second, above 0 towards the next tab. */
 fun turns(pulled: Float, speed: Float) = pulled > 0 && if (abs(speed) > 1) speed > 0 else pulled > 0.4f
@@ -70,7 +67,6 @@ object Smooth {
     /** Three slides in a row under 40 frames a second, and the phone is left alone until the app restarts. */
     fun saw(frames: Int, nanos: Long) { if (rough < 3 && frames > 0) rough = if (frames * 1e9 / nanos < 40) rough + 1 else 0 }
     val able get() = rough < 3
-    fun ok(c: Context) = able && ValueAnimator.areAnimatorsEnabled() && !c.getSystemService(ActivityManager::class.java).isLowRamDevice && !c.getSystemService(PowerManager::class.java).isPowerSaveMode
 }
 
 /** False for a page that is leaving, or only showing beneath a swipe. */
@@ -88,13 +84,13 @@ private class Slide(val lower: String?, val upper: String, val side: Int = 0, x:
  * The tabs can also be swiped, anywhere but the edges, which are Android's own Back, and the list stays still meanwhile. Past the first or last one the page gives a little and glides back.
  */
 @Composable fun Pages(page: String, up: (String) -> String, barred: (String) -> Boolean, back: () -> Unit, go: (String) -> Unit, bar: @Composable () -> Unit, content: @Composable (String) -> Unit) {
-    val c = LocalContext.current; val saved = rememberSaveableStateHolder(); val width = remember { intArrayOf(1) }
+    val smooth = canSlide(); val saved = rememberSaveableStateHolder(); val width = remember { intArrayOf(1) }
     var was by remember { mutableStateOf(page) }; var pulling by remember { mutableStateOf(false) }
     var s by remember { mutableStateOf(Slide(null, page)) }
     if (page != was) {
         // The same two pages already moving means a swipe or a change of mind: carry on from where they are.
         val same = s.lower == page && s.upper == was || s.lower == was && s.upper == page
-        s = if (!Smooth.ok(c)) Slide(null, page) else when (way(was, page, up)) {
+        s = if (!smooth()) Slide(null, page) else when (way(was, page, IPHONE, up)) {
             Go.Pop -> if (same) s else Slide(page, was)
             Go.Push -> if (same && s.side == 0) s else Slide(was, page, x = 1f)
             Go.Switch -> if (same && s.side != 0) s else Slide(was, page, side(was, page, up), 1f)
@@ -103,7 +99,7 @@ private class Slide(val lower: String?, val upper: String, val side: Int = 0, x:
     }
     // A page that was closed opens afresh next time. The ones beneath and the tabs keep their place.
     val before = remember { arrayOf(page) }
-    LaunchedEffect(page) { if (way(before[0], page, up) == Go.Pop) saved.removeState(before[0]); before[0] = page }
+    LaunchedEffect(page) { if (way(before[0], page, IPHONE, up) == Go.Pop) saved.removeState(before[0]); before[0] = page }
     LaunchedEffect(s, page, pulling) {
         if (pulling || s.lower == null) return@LaunchedEffect
         var n = 0; var start = 0L
@@ -111,8 +107,8 @@ private class Slide(val lower: String?, val upper: String, val side: Int = 0, x:
         if (s.side == 0) Smooth.saw(n, System.nanoTime() - start)
         s = Slide(null, page)
     }
-    PredictiveBackHandler(page != "home") { events ->
-        val slides = page !in TABS && Smooth.ok(c); val to = up(page)
+    PredictiveBackHandler(page != "home" && page != "first") { events ->
+        val slides = page !in TABS && smooth(); val to = up(page)
         try {
             events.collect { e ->
                 if (slides) {
@@ -128,7 +124,8 @@ private class Slide(val lower: String?, val upper: String, val side: Int = 0, x:
     // How far the page has given past the first tab (above 0) or the last (below), in screen widths.
     val past = remember { Animatable(0f) }
     val swipe = Modifier.pointerInput(page) {
-        if (page !in TABS) return@pointerInput
+        // iPhone tabs change with a tap only, as in Apple's own apps.
+        if (page !in TABS || IPHONE) return@pointerInput
         val at = TABS.indexOf(page); val speed = VelocityTracker(); var d = 0f; var start = 0f
         fun drop() { pulling = false; scope.launch { past.animateTo(0f, spring(stiffness = 600f)) } }
         fun pull(by: Float) {
@@ -147,7 +144,7 @@ private class Slide(val lower: String?, val upper: String, val side: Int = 0, x:
                 var first = 0f
                 // Null once the list has started scrolling, so the first direction wins either way.
                 val id = awaitHorizontalTouchSlopOrCancellation(currentEvent.changes[0].id) { e, over -> e.consume(); first = over }?.id
-                if (id == null || !Smooth.ok(c)) return@awaitEachGesture
+                if (id == null || !smooth()) return@awaitEachGesture
                 d = 0f; start = down.x; speed.resetTracking(); pull(first)
                 while (true) {
                     // Taken on the way down to the page, before its list can see it and scroll too.
@@ -192,4 +189,4 @@ private class Slide(val lower: String?, val upper: String, val side: Int = 0, x:
 }
 
 /** How far the finger has dragged the page, from either edge. */
-private fun pulled(e: BackEventCompat, w: Int) = (if (e.touchX.isNaN()) e.progress else if (e.swipeEdge == BackEventCompat.EDGE_LEFT) e.touchX / w else 1 - e.touchX / w).coerceIn(0f, 1f)
+internal fun pulled(e: BackEventCompat, w: Int) = (if (e.touchX.isNaN()) e.progress else if (e.swipeEdge == BackEventCompat.EDGE_LEFT) e.touchX / w else 1 - e.touchX / w).coerceIn(0f, 1f)
